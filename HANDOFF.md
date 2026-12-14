@@ -10,13 +10,14 @@ Stan na 14.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: kopia zapasowa (`scripts/backup.mjs`) | zrobione, kopia z 14.12.2026 zweryfikowana |
 | Etap 0: reguły i indeksy w repo | zrobione (tylko odzwierciedlenie konsoli, bez deployu) |
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
-| Worker (`worker/`) | osobna sesja, poza zakresem etapu 0 |
+| Worker skanera (`worker/`, `POST /scan`) | kod i testy gotowe, **nie wdrożony** (deploy robi właściciel). Integracja z panelem: osobny etap |
 | Naprawa XSS, błędów, model danych v2, migracja numeracji | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda ani testów.
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD.json`. Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
+- Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
 ## Zależności
@@ -24,8 +25,14 @@ Stan na 14.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Pakiet | Wersja | Po co | Licencja |
 |---|---|---|---|
 | `firebase` (devDependency) | 10.12.0 (wydana 13.05.2024), przypięta | `scripts/backup.mjs`: ta sama wersja SDK co na stronie (z `gstatic.com`) | Apache-2.0 |
+| `jose` (worker, dependency) | 6.2.17 (9.11.2026) | weryfikacja Firebase ID tokena w Workerze (bez zależności własnych) | MIT |
+| `wrangler` (worker, dev) | 4.161.0 (12.11.2026) | `wrangler dev` / `types` / `deploy` (ciągnie `workerd`, `esbuild`) | MIT OR Apache-2.0 |
+| `typescript` (worker, dev) | 7.0.2 (8.07.2026) | `tsc --noEmit` | Apache-2.0 |
 
-Zależność `firebase` 10.12.0 zatwierdzona przez właściciela wstecznie (14.12.2026).
+Zależność `firebase` 10.12.0 zatwierdzona przez właściciela wstecznie (14.12.2026). `jose`, `wrangler` i TypeScript wymienia
+polecenie Workera (14.12.2026). Wersje wybrane sprzed ≥ 4 tygodni, `--save-exact`, `worker/package-lock.json` w repo.
+npm 11 zablokował skrypty `postinstall` `esbuild` i `workerd` (`allowScripts`). Bez nich wszystko działa, bo binaria
+przychodzą jako pakiety opcjonalne, i tego nie zmieniano.
 Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 
 ## Stan bezpieczeństwa (potwierdzony przez właściciela 14.12.2026)
@@ -68,6 +75,13 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 - Kopia bez `orderBy`, żeby objęła też dokumenty bez pól sortowania. Weryfikacja przez `getCountFromServer`.
 - `firebase` z npm w tej samej wersji co strona (10.12.0), bo Node nie importuje modułów z `gstatic.com`.
 - Reguły i indeksy są w repo bez `firebase.json`. Deploy z repo nie jest jeszcze skonfigurowany i na razie nie jest zamierzony.
+- **Worker:** model `ministral-14b-2512` (dokumentacja Mistrala, 14.12.2026: obsługuje obraz i nie jest przestarzały. Pixtral, `mistral-small-2506` i `mistral-medium-2508` są wycofane, a `mistral-large-2512` przestarzały). Model jest w zmiennej `MISTRAL_MODEL`, więc zmiana nie wymaga zmiany kodu.
+- Worker przyjmuje surowe bajty obrazu (`Content-Type: image/...`), nie multipart: jest prościej i nie trzeba parsować formularza.
+- Worker sprawdza `Content-Length` i `Content-Type` **przed** tokenem (to tanie i nic nie zdradza). Sygnaturę bajtów i faktyczny rozmiar sprawdza po tokenie.
+- Origin spoza listy dostaje 403 bez nagłówków CORS. Zapytania bez `Origin` (curl) przechodzą dalej, bo właściwą bramką jest token.
+- `localhost`/`127.0.0.1` na portach 5500 (Live Server) i 8080 są w `ALLOWED_ORIGINS` do testów lokalnych.
+- `worker/worker-configuration.d.ts` (ok. 600 KB, generowany przez `wrangler types`) jest w `.gitignore`. `npm run typecheck` generuje go sam.
+- `send_metrics = false` w `wrangler.toml` (telemetria Wranglera wyłączona, zgodnie z listą dozwolonych usług).
 - `AUDIT.md` zostaje lokalnie (`.gitignore`), poza publicznym repo.
 - Wyjątki od szablonu CLAUDE.md (14.12.2026, decyzje właściciela): dane biblioteczki wolno czytać, bo to publiczny katalog. Skrypty zapisujące mają domyślnie `--dry-run`. Testy w `node:test` tylko dla nowej logiki bez UI. Zakaz `git push`. Wersja w `index.html` przy zmianach widocznych dla użytkownika. Nowy kod po angielsku. Lista dozwolonych usług sieciowych. Okładki w `covers/` zostają. Szczegóły w CLAUDE.md.
 
@@ -96,10 +110,12 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 4. Model danych v2 i jedna migracja: numeracja połówkowa, `width` → `spineMm` z ułamkami, nowe pola, **dodanie pola `schemaVersion` do każdego dokumentu** (dziś nie ma wersji schematu). Skrypt migracji z domyślnym `--dry-run` i testami w `node:test`. Przed zapisem `npm run backup` i zgoda właściciela.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
+7. Worker: deploy przez właściciela, potem test prawdziwym tokenem i integracja skanera z `admin.html` (po naprawie XSS, bo wynik to dane z zewnątrz).
 
 ## Commity
 
 | Commit | Data | Opis |
 |---|---|---|
 | `0f98e69` … `83b5576` | 2–9.06.2026 | 55 commitów „Add files via upload” z interfejsu GitHuba (całe pliki podmieniane) |
-| (ten commit) | 14.12.2026 | Etap 0: skrypt kopii, reguły/indeksy w repo, CLAUDE/ARCHITECTURE/HANDOFF, `.gitignore` |
+| `3d512b2` | 14.12.2026 | Etap 0: skrypt kopii, reguły/indeksy w repo, CLAUDE/ARCHITECTURE/HANDOFF, `.gitignore` |
+| (ten commit) | 14.12.2026 | Worker skanera okładek (`worker/`): `POST /scan`, testy, dokumentacja. Bez deployu |

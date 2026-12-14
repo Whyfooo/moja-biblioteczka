@@ -1,0 +1,12 @@
+name = "moja-biblioteczka-scan"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+send_metrics = false
+
+# Plain (non-secret) configuration. MISTRAL_API_KEY is a secret:
+# production: `npx wrangler secret put MISTRAL_API_KEY`, local: worker/.dev.vars (gitignored).
+[vars]
+FIREBASE_PROJECT_ID = "moja-biblioteczka-baa77"
+OWNER_UID = "31jQ2ht9wCdDKXkdsmcYU1wOsA82"
+ALLOWED_ORIGINS = "https://whyfooo.github.io,http://localhost:5500,http://127.0.0.1:5500,http://localhost:8080,http://127.0.0.1:8080"
+MISTRAL_MODEL = "ministral-14b-2512"

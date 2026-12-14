@@ -14,6 +14,7 @@ Stan na 14.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/`. Strona z nich nie korzysta. |
 | `backups/`, `tmp/`, `AUDIT.md` | Lokalne, w `.gitignore`. |
+| `worker/` | Cloudflare Worker `POST /scan`: zdjęcie okładki → Mistral → `{title, volume, publisher, isbn, confidence}`. Osobny `package.json`. Strona jeszcze go nie używa. Opis API w `worker/README.md`. |
 
 Każda strona HTML zawiera własny CSS, HTML i JS (`<script type="module">`). Nie ma wspólnych modułów. Konfiguracja
 Firebase, zmienne CSS, mapy typów i kolorów oraz domyślne grubości grzbietu są skopiowane w każdym pliku.
@@ -29,6 +30,32 @@ Firebase, zmienne CSS, mapy typów i kolorów oraz domyślne grubości grzbietu 
 
 `admin.html` i `stats.html` też czytają całe kolekcje i rysują przez `innerHTML`. Admin po każdej zmianie czyta wszystko od nowa.
 Lista tomów w adminie używa `orderBy('seriesId'), orderBy('volNumber')`, co wymaga indeksu złożonego.
+
+## Worker skanera (`worker/`)
+
+Moduły w `worker/src/`:
+
+| Plik | Rola |
+|---|---|
+| `index.ts` | `handle()`: routing, kolejność kontroli, mapowanie błędów na kody HTTP. `deps` pozwala w testach podmienić weryfikację tokena i `fetch`. |
+| `cors.ts` | Lista `ALLOWED_ORIGINS` i nagłówki CORS (tylko dla dokładnie pasującego originu). |
+| `auth.ts` | `verifyOwner()`: Firebase ID token przez `jose` (RS256, klucze JWK Google securetoken, `iss`, `aud`, `exp`, `sub == OWNER_UID`). |
+| `image.ts` | Typ z `Content-Type`, sygnatura bajtów, czytanie z limitem 2 MB, base64. |
+| `mistral.ts` | Jedno zapytanie do `chat/completions` z `response_format: json_schema` (strict). |
+| `result.ts` | Walidacja odpowiedzi modelu. Złe pola zamienia na `null`, a odpowiedź, która nie jest obiektem JSON, odrzuca. |
+
+Kolejność w `handle()`: origin spoza listy → 403 bez CORS; ścieżka/metoda; `OPTIONS` → 204; **nagłówki
+`Content-Length` (413) i `Content-Type` (415) przed tokenem** (nie zdradzają niczego, a duży plik odpada bez
+weryfikacji); token (401/403); czytanie treści z limitem (413) i sprawdzenie sygnatury (415); Mistral (502).
+
+Niezmienniki Workera:
+- Nigdy nie logować tokenów, klucza, obrazów ani treści odpowiedzi Mistrala (w logach tylko kod HTTP).
+- Odpowiedzi błędów są ogólne. Szczegóły zostają w kodzie statusu.
+- `OWNER_UID` i `FIREBASE_PROJECT_ID` w `wrangler.toml` muszą się zgadzać z `firestore.rules` i konfiguracją w HTML.
+- Klient nie dostaje surowej odpowiedzi modelu, tylko wynik `parseScanResult`. Dane z Workera to nadal dane
+  z zewnątrz: przy integracji z panelem wstawiać je przez `textContent` albo escapowanie (AUDIT S2).
+
+Jak dodać endpoint: nowa gałąź w `handle()` przed `/scan`, ta sama kolejność (CORS → auth → wejście), test w `worker/test/`.
 
 ## Model danych (Firestore)
 
