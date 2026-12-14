@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null
+          && request.auth.uid == '31jQ2ht9wCdDKXkdsmcYU1wOsA82';
+    }
+
+    match /series/{docId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+    match /volumes/{docId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+  }
+}

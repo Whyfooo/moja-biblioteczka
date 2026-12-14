@@ -1,0 +1,12 @@
+{
+  "name": "moja-biblioteczka-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Skrypty narzędziowe (nie są potrzebne do działania strony na GitHub Pages).",
+  "scripts": {
+    "backup": "node scripts/backup.mjs"
+  },
+  "devDependencies": {
+    "firebase": "10.12.0"
+  }
+}

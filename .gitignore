@@ -1,0 +1,15 @@
+# Kopie zapasowe bazy (scripts/backup.mjs) - repo jest publiczne
+backups/
+
+# Zależności skryptów narzędziowych
+node_modules/
+
+# Lokalne dokumenty i pliki tymczasowe
+AUDIT.md
+tmp/
+
+# Sekrety (Worker / lokalne zmienne)
+.env*
+.dev.vars*
+!.dev.vars.example
+worker/.wrangler/
