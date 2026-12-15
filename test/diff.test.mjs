@@ -38,6 +38,11 @@ test('a plan approves nothing by default and survives JSON', () => {
   assert.deepEqual(approvedChanges(plan, changes), changes.filter(c => !c.orphan));
 });
 
+test('approveUpdates approves field changes only', () => {
+  const plan = makePlan('b.json', diffWithBackup(current, backup), { approveUpdates: true });
+  for (const { action, approved } of plan.changes) assert.equal(approved, action === 'update');
+});
+
 test('refuses changes that differ from the approved ones, and orphans', () => {
   const changes = diffWithBackup(current, backup);
   const approve = id => {

@@ -1,8 +1,17 @@
-// Pure logic for scripts/restore-diff.mjs. Documents have the backup shape: { id, data }.
+// Pure logic for scripts/restore-diff.mjs and migrate-v2.mjs. Documents have the backup shape: { id, data }.
 import { isDeepStrictEqual } from 'node:util';
 
 const COLLECTIONS = ['series', 'volumes'];
 const own = (object, key) => Object.hasOwn(object, key);
+
+/** Below the Firestore limit of 500 operations in one batch. */
+export const BATCH_SIZE = 400;
+
+export function splitIntoBatches(changes, size) {
+  const batches = [];
+  for (let i = 0; i < changes.length; i += size) batches.push(changes.slice(i, i + size));
+  return batches;
+}
 
 /** Changed fields as { field: { from?, to? } }. A missing key means the field is absent on that side. */
 function fieldChanges(current, target) {
@@ -53,9 +62,16 @@ export function diffWithBackup(current, backup) {
   });
 }
 
-/** A plan lists all changes, none approved. The owner's decisions are recorded by setting approved: true. */
-export function makePlan(backupFile, changes) {
-  return { backupFile, changes: changes.map(change => ({ approved: false, ...change })) };
+/**
+ * A plan lists all changes, none approved. The owner's decisions are recorded by setting approved: true.
+ * approveUpdates approves all field changes at once (a rollback of a migration). Creating and deleting
+ * documents always needs a separate decision.
+ */
+export function makePlan(backupFile, changes, { approveUpdates = false } = {}) {
+  return {
+    backupFile,
+    changes: changes.map(change => ({ approved: approveUpdates && change.action === 'update', ...change })),
+  };
 }
 
 /**

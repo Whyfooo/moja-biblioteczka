@@ -2,20 +2,22 @@
 //
 //   node scripts/restore-diff.mjs --backup <file>                      dry run (default): lists every difference
 //   node scripts/restore-diff.mjs --backup <file> --save-plan <plan>   also writes a plan, nothing approved in it
+//                                                   ... --approve-updates   the plan has all field changes approved
+//                                                                      (rollback of a migration), but no create or delete
 //   node scripts/restore-diff.mjs --backup <file> --plan <plan>        dry run of the approved changes only
 //   node scripts/restore-diff.mjs --backup <file> --plan <plan> --apply
 //
-// --apply changes only plan entries with "approved": true, in one atomic batch, and restores documents under
-// their original IDs. It needs a backup of the current state made today, and asks for the owner's login.
-import { deleteField, doc, terminate, writeBatch } from 'firebase/firestore';
+// --apply changes only plan entries with "approved": true, and restores documents under their original IDs.
+// Up to 400 changes are one atomic batch, more are saved in several. After an interruption save a new plan and go on.
+// It needs a backup of the current state made today, and asks for the owner's login.
+import { terminate } from 'firebase/firestore';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BACKUP_DIR, newestFromToday, readBackups } from './lib/backups.mjs';
 import { approvedChanges, diffWithBackup, makePlan } from './lib/diff.mjs';
-import { ask, asOwner, db, readCollection } from './lib/firestore.mjs';
+import { ask, asOwner, db, readState, writeChanges } from './lib/firestore.mjs';
 
-const BATCH_LIMIT = 500;
 const ACTION_NAMES = { create: 'PRZYWRÓCIĆ brakujący', delete: 'USUNĄĆ dodatkowy', update: 'COFNĄĆ zmianę pól' };
 
 const { values: options } = parseArgs({
@@ -23,12 +25,12 @@ const { values: options } = parseArgs({
     backup: { type: 'string' },
     plan: { type: 'string' },
     'save-plan': { type: 'string' },
+    'approve-updates': { type: 'boolean' },
     'dry-run': { type: 'boolean' },
     apply: { type: 'boolean' },
   },
 });
 
-const readState = async () => ({ series: await readCollection('series'), volumes: await readCollection('volumes') });
 const show = side => (side === undefined ? '(brak)' : JSON.stringify(side));
 
 function print(changes) {
@@ -47,24 +49,12 @@ function print(changes) {
   if (orphans.length) console.log(`\nSIEROTY (${orphans.length}): nie ma ich w kopii ani ich serii. Usuwa je cleanup-orphans.mjs.`);
 }
 
-async function applyChanges(changes) {
-  const batch = writeBatch(db);
-  for (const { collection, id, action, data, fields } of changes) {
-    const ref = doc(db, collection, id);
-    if (action === 'create') batch.set(ref, data);
-    else if (action === 'delete') batch.delete(ref);
-    else {
-      batch.update(ref, Object.fromEntries(Object.entries(fields)
-        .map(([field, change]) => [field, 'to' in change ? change.to : deleteField()])));
-    }
-  }
-  await batch.commit();
-}
-
 async function main() {
   if (!options.backup) throw new Error('Podaj kopię: --backup <nazwa pliku z backups/>');
   if (options.apply && options['dry-run']) throw new Error('Podaj --dry-run albo --apply, nie oba.');
   if (options.apply && !options.plan) throw new Error('--apply wymaga zatwierdzonego planu: --plan <plik>');
+
+  if (options['approve-updates'] && !options['save-plan']) throw new Error('--approve-updates działa tylko z --save-plan <plik>.');
 
   const backupFile = basename(options.backup);
   const backup = JSON.parse(await readFile(join(BACKUP_DIR, backupFile), 'utf8')).collections;
@@ -78,8 +68,9 @@ async function main() {
   if (!options.plan) {
     print(changes);
     if (options['save-plan']) {
-      await writeFile(options['save-plan'], JSON.stringify(makePlan(backupFile, changes), null, 2) + '\n', { flag: 'wx' });
-      console.log(`\nPlan zapisany (nic nie jest zatwierdzone): ${options['save-plan']}`);
+      const plan = makePlan(backupFile, changes, { approveUpdates: options['approve-updates'] });
+      await writeFile(options['save-plan'], JSON.stringify(plan, null, 2) + '\n', { flag: 'wx' });
+      console.log(`\nPlan zapisany: ${options['save-plan']}. Zatwierdzone: ${plan.changes.filter(c => c.approved).length} z ${changes.length}.`);
     }
     return;
   }
@@ -91,7 +82,6 @@ async function main() {
   print(approved);
   if (!options.apply || approved.length === 0) return;
 
-  if (approved.length > BATCH_LIMIT) throw new Error(`Za dużo zmian na jeden zapis (limit ${BATCH_LIMIT}).`);
   if (!process.stdin.isTTY) throw new Error('--apply działa tylko w interaktywnym terminalu.');
   const fresh = newestFromToday(await readBackups());
   if (!fresh || diffWithBackup(state, fresh.collections).length) {
@@ -103,7 +93,7 @@ async function main() {
     console.log('Przerwano, nic nie zmieniono.');
     return;
   }
-  await asOwner(() => applyChanges(approved));
+  await asOwner(() => writeChanges(approved));
 
   const after = await readState();
   const left = diffWithBackup(after, backup);
