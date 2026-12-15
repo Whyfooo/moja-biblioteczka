@@ -18,16 +18,7 @@ import {
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-// Ta sama jawna konfiguracja webowa co w index.html / admin.html / stats.html.
-const firebaseConfig = {
-  apiKey: 'AIzaSyAae6a_mICUHIFBPecohVCVXWOm0xhZ9H0',
-  authDomain: 'moja-biblioteczka-baa77.firebaseapp.com',
-  projectId: 'moja-biblioteczka-baa77',
-  storageBucket: 'moja-biblioteczka-baa77.firebasestorage.app',
-  messagingSenderId: '666967917363',
-  appId: '1:666967917363:web:4ff51bf718fa2820b83446',
-};
+import { firebaseConfig } from '../js/config.js';
 
 const COLLECTIONS = ['series', 'volumes'];
 

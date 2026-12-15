@@ -150,20 +150,8 @@
 </main>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAae6a_mICUHIFBPecohVCVXWOm0xhZ9H0",
-  authDomain: "moja-biblioteczka-baa77.firebaseapp.com",
-  projectId: "moja-biblioteczka-baa77",
-  storageBucket: "moja-biblioteczka-baa77.firebasestorage.app",
-  messagingSenderId: "666967917363",
-  appId: "1:666967917363:web:4ff51bf718fa2820b83446"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+import { db, collection, getDocs, query, orderBy } from "./js/firebase.js";
+import { docsToArray } from "./js/common.js";
 
 let allSeries = [], allVolumes = [];
 let currentSort = 'alpha';
@@ -174,8 +162,8 @@ async function loadData() {
     getDocs(query(collection(db,'series'), orderBy('order','asc'))),
     getDocs(collection(db,'volumes'))
   ]);
-  allSeries = ss.docs.map(d=>({id:d.id,...d.data()}));
-  allVolumes = vs.docs.map(d=>({id:d.id,...d.data()}));
+  allSeries = docsToArray(ss);
+  allVolumes = docsToArray(vs);
   document.getElementById('loading').style.display = 'none';
   document.getElementById('content').style.display = 'block';
   renderAll();

@@ -280,22 +280,9 @@
 <div id="save-indicator">Zapisywanie...</div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, getDocs, doc, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAae6a_mICUHIFBPecohVCVXWOm0xhZ9H0",
-  authDomain: "moja-biblioteczka-baa77.firebaseapp.com",
-  projectId: "moja-biblioteczka-baa77",
-  storageBucket: "moja-biblioteczka-baa77.firebasestorage.app",
-  messagingSenderId: "666967917363",
-  appId: "1:666967917363:web:4ff51bf718fa2820b83446"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const auth = getAuth(app);
+import { db, collection, getDocs, doc, query, orderBy, writeBatch } from "./js/firebase.js";
+import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
+import { docsToArray, spineWidth } from "./js/common.js";
 
 const SHELF_W = 724;
 const CASES = 3;
@@ -342,8 +329,8 @@ async function loadData() {
       getDocs(query(collection(db,'series'), orderBy('order','asc'))),
       getDocs(query(collection(db,'volumes'), orderBy('seriesId','asc')))
     ]);
-    allSeries = seriesSnap.docs.map(d => ({id:d.id,...d.data()}));
-    allVolumes = volsSnap.docs.map(d => ({id:d.id,...d.data()}));
+    allSeries = docsToArray(seriesSnap);
+    allVolumes = docsToArray(volsSnap);
 
     // Buduj orderByCases z pola bookcase każdej serii
     // Jeśli seria nie ma bookcase (stare dane), rozdziel równomiernie
@@ -424,7 +411,7 @@ function renderAll() {
       if(!vols.length) return;
 
       vols.forEach(v => {
-        const w = (v.width||(s?.type==='light novel'?13:9)) + 1;
+        const w = spineWidth(v.width, s?.type) + 1;
 
         // Jeśli ten tom nie mieści się na obecnej półce — przejdź do następnej
         if(usedW[si] + w > SHELF_W) {
@@ -479,7 +466,7 @@ function renderAll() {
         }
 
         vols.forEach(v => {
-          const w = v.width||(s.type==='light novel'?13:9);
+          const w = spineWidth(v.width, s.type);
           const el = document.createElement('div');
           el.className = 'book'+(v.read?'':' unread-dim');
           el.style.cssText = `width:${w}px;background:${s.spineColor};`;

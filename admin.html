@@ -374,22 +374,9 @@
 
 <!-- FIREBASE -->
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAae6a_mICUHIFBPecohVCVXWOm0xhZ9H0",
-  authDomain: "moja-biblioteczka-baa77.firebaseapp.com",
-  projectId: "moja-biblioteczka-baa77",
-  storageBucket: "moja-biblioteczka-baa77.firebasestorage.app",
-  messagingSenderId: "666967917363",
-  appId: "1:666967917363:web:4ff51bf718fa2820b83446"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const auth = getAuth(app);
+import { db, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, writeBatch } from "./js/firebase.js";
+import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
+import { DEFAULT_SPINE_WIDTH, defaultSpineWidth, docsToArray } from "./js/common.js";
 
 let allSeries = [];
 let allVolumes = [];
@@ -440,7 +427,7 @@ window.switchTab = (name, el) => {
 // ---- LOAD SERIES ----
 window.loadSeries = async () => {
   const snap = await getDocs(query(collection(db,'series'), orderBy('order','asc')));
-  allSeries = snap.docs.map(d=>({id:d.id,...d.data()}));
+  allSeries = docsToArray(snap);
   renderSeriesTable();
   populateSeriesSelects();
 };
@@ -479,7 +466,7 @@ function populateSeriesSelects() {
 // ---- LOAD VOLUMES ----
 window.loadVolumes = async () => {
   const snap = await getDocs(query(collection(db,'volumes'), orderBy('seriesId'), orderBy('volNumber')));
-  allVolumes = snap.docs.map(d=>({id:d.id,...d.data()}));
+  allVolumes = docsToArray(snap);
   renderVolumesTable();
 };
 
@@ -539,7 +526,7 @@ window.bulkAddVolumes = async () => {
   if(!seriesId||!raw) { msg.textContent='Wybierz serię i wpisz tomy.'; msg.className='form-msg err'; return; }
 
   const series = allSeries.find(s=>s.id===seriesId);
-  const defaultW = series?.type==='light novel' ? 13 : 9;
+  const defaultW = defaultSpineWidth(series?.type);
 
   const lines = raw.split('\n').map(l=>l.trim()).filter(Boolean);
   const entries = [];
@@ -581,7 +568,7 @@ window.addSingleVolume = async () => {
   try {
     await addDoc(collection(db,'volumes'), {
       seriesId, volNumber:num,
-      width: parseInt(document.getElementById('sv-width').value)||9,
+      width: parseInt(document.getElementById('sv-width').value)||DEFAULT_SPINE_WIDTH,
       coverUrl: document.getElementById('sv-cover').value.trim(),
       read: document.getElementById('sv-read').value==='true',
     });
@@ -711,7 +698,7 @@ window.saveEditVolume = async () => {
   try {
     await updateDoc(doc(db,'volumes',editingVolumeId), {
       volNumber: parseInt(document.getElementById('ev-num').value),
-      width: parseInt(document.getElementById('ev-width').value) || 9,
+      width: parseInt(document.getElementById('ev-width').value) || DEFAULT_SPINE_WIDTH,
       coverUrl: document.getElementById('ev-cover').value.trim(),
       read: document.getElementById('ev-read').value === 'true',
       note: document.getElementById('ev-note').value.trim(),
