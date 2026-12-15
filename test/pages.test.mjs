@@ -1,0 +1,23 @@
+// Guards against old patterns coming back to the pages. Not a replacement for reviewing new innerHTML code.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+for (const page of ['index.html', 'admin.html', 'stats.html']) {
+  const html = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
+
+  test(`${page}: no data interpolated into inline on* handlers`, () => {
+    assert.doesNotMatch(html, /\son\w+\s*=\s*"[^"]*\$\{/);
+    assert.doesNotMatch(html, /\son\w+\s*=\s*'[^']*\$\{/);
+  });
+
+  test(`${page}: Firebase is set up only in js/`, () => {
+    assert.doesNotMatch(html, /firebaseConfig|initializeApp|gstatic\.com\/firebasejs/);
+  });
+
+  test(`${page}: local module imports are relative, so they work under /moja-biblioteczka/`, () => {
+    const sources = [...html.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map(m => m[1]);
+    assert.ok(sources.length > 0);
+    for (const source of sources) assert.match(source, /^\.\/js\/[a-z]+\.js$/);
+  });
+}

@@ -151,7 +151,7 @@
 
 <script type="module">
 import { db, collection, getDocs, query, orderBy } from "./js/firebase.js";
-import { docsToArray } from "./js/common.js";
+import { docsToArray, escapeAttr, escapeHtml, safeColor } from "./js/common.js";
 
 let allSeries = [], allVolumes = [];
 let currentSort = 'alpha';
@@ -238,7 +238,7 @@ function renderLangBars() {
     const div = document.createElement('div');
     div.className = 'pie-item';
     div.innerHTML = `
-      <div class="pie-label">${lang}</div>
+      <div class="pie-label">${escapeHtml(lang)}</div>
       <div class="pie-bar-wrap"><div class="pie-bar" style="width:0%;background:${colors[lang]||'#888'}" data-w="${pct}"></div></div>
       <div class="pie-count">${n}</div>`;
     container.appendChild(div);
@@ -276,8 +276,8 @@ function renderSeriesList() {
     const div = document.createElement('div');
     div.className = 'series-row';
     div.innerHTML = `
-      <div class="series-color" style="background:${s.spineColor}"></div>
-      <div class="series-name" title="${s.name}">${s.name}</div>
+      <div class="series-color" style="background:${safeColor(s.spineColor, 'transparent')}"></div>
+      <div class="series-name" title="${escapeAttr(s.name)}">${escapeHtml(s.name)}</div>
       <div class="series-bar-wrap"><div class="series-bar${isFull?' full':''}" style="width:0%" data-w="${s.pct}"></div></div>
       <div class="series-frac">${s.read}/${s.total}</div>
       <div class="series-pct">${s.pct}%</div>`;
