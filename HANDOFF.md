@@ -13,7 +13,7 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
 | Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione lokalnie 15.12.2026, **bez pusha**. Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
-| Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | skrypt gotowy, **nic jeszcze nie przywrócono**, czeka na zatwierdzenie różnic |
+| Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | **zrobione 15.12.2026**: 103 serie, 608 tomów, 0 sierot, 0 różnic względem kopii sprzed testu |
 | Etap 1b: poprawki po teście (lista niżej) | zatwierdzone 15.12.2026, do zrobienia w osobnej sesji |
 | Naprawa pozostałych błędów B1–B7, model danych v2, migracja numeracji | do zrobienia |
 
@@ -24,10 +24,10 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
-  **Ścieżka `--apply` nie była jeszcze uruchamiana** (testy obejmują tylko logikę wyboru i kontrolę kopii).
+  `--apply` użyte raz na produkcji 15.12.2026 (65 sierot po teście), bez błędów.
 - Porównanie bazy z kopią: `node scripts/restore-diff.mjs --backup <plik>` (domyślnie dry-run). `--save-plan <plik>` zapisuje plan,
   w którym nic nie jest zatwierdzone. `--plan <plik> --apply` wykonuje tylko wpisy z `"approved": true`, jednym zapisem i z tymi samymi ID.
-  Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. **`--apply` nie było jeszcze uruchamiane.**
+  Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
 - Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
@@ -147,9 +147,9 @@ jedyna różnica to naprawione „Usuń” przy „Destroy All Humans”. **Żad
   albo poprzednio wybraną. Najpewniej tak trafił do „Mushoku Tensei: Jobless Reincarnation” drugi tom 1 (14 mm).
   Pojedyncze dodawanie nie sprawdza powtórzeń.
 - **Kolejność 999** przy pustym polu i **seria upuszczona na początek ląduje na końcu** (B2): stare zachowanie.
-- **Stan bazy po teście** (usunięcia były celowe, właściciel chce wrócić do stanu sprzed testu): brak serii „Lord of the mysteries” (jej tom 1 jest sierotą) i tomu 2 „Ostatni Elf”,
-  65 sierot po „TEST”, powtórzony tom 1 „Mushoku Tensei”, „Classroom Of The Elite” na końcu regału 2.
-  Stan sprzed testu: `backups/backup-2026-12-15-przed-testem.json` (tylko lokalnie).
+- **Baza po teście: przywrócona 15.12.2026** (właściciel uruchomił `--apply`). Cofnięto: usunięcie serii „Lord of the mysteries”
+  i tomu 2 „Ostatni Elf”, powtórzony tom 1 „Mushoku Tensei”, kolejność 35 serii w regale 2, 65 sierot po „TEST”.
+  Kopia końcowa `backups/backup-2026-12-15-1823.json` i odczyt bazy nie różnią się od `backup-2026-12-15-przed-testem.json`.
 
 ## Etap 1b: poprawki po teście (zatwierdzone przez właściciela 15.12.2026)
 
@@ -176,7 +176,7 @@ Do zrobienia w osobnej sesji. Nie są regresją, te błędy są też na żywej s
 - **B1:** tomy, które nie mieszczą się na 6. półce regału, znikają bez komunikatu.
 - **B2–B3:** błędne pozycje upuszczenia w drag & drop. Zapis kolejności nadpisuje wszystkie serie i nie wycofuje zmian po błędzie.
 - **B4:** brak walidacji w adminie (`NaN`, brak limitu zakresu, pusta nazwa).
-- **B5:** usunięcie serii zostawia jej tomy (sieroty po teście z 15.12.2026: `scripts/cleanup-orphans.mjs`).
+- **B5:** usunięcie serii zostawia jej tomy (dziś nie ma sierot; gdyby się pojawiły: `scripts/cleanup-orphans.mjs`).
 - **B7:** brak obsługi błędów w `admin.html` i `stats.html`.
 - **B9:** `covers/berserk_5.WEBP` (wielkie litery, w środku JPEG). Działa, dopóki nikt nie zmieni nazwy pliku.
 - **Q1–Q2:** duplikacja CSS (×3). Pakowanie półek jest wymieszane z DOM.
@@ -213,4 +213,5 @@ Do zrobienia w osobnej sesji. Nie są regresją, te błędy są też na żywej s
 | `3eae806` | 15.12.2026 | Dokumenty po etapie 1 |
 | `046cda8` | 15.12.2026 | `scripts/cleanup-orphans.mjs` z testami, diagnoza w HANDOFF |
 | `741e787` | 15.12.2026 | Kopie z godziną w nazwie, bez nadpisywania; wspólne pomocniki skryptów |
-| (ten commit) | 15.12.2026 | `scripts/restore-diff.mjs` z testami, etap 1b w HANDOFF |
+| `a9f2fa8` | 15.12.2026 | `scripts/restore-diff.mjs` z testami, etap 1b w HANDOFF |
+| (ten commit) | 15.12.2026 | HANDOFF: baza przywrócona do stanu sprzed testu |
