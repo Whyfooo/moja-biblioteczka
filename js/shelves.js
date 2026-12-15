@@ -22,3 +22,15 @@ export function moveSeries(cases, seriesId, { caseIdx, before, after }) {
   target.splice(index, 0, seriesId);
   return from === caseIdx && cases[from].indexOf(seriesId) === index ? null : result;
 }
+
+/** Order for a new series at the end: one more than the highest order in use. */
+export function nextOrder(series) {
+  return Math.max(-1, ...series.map(s => s.order).filter(Number.isFinite)) + 1;
+}
+
+/** Order field: empty means the end, a whole number (0 or more) is used as it is, anything else gives null. */
+export function parseOrder(text, series) {
+  const value = text.trim();
+  if (!value) return nextOrder(series);
+  return /^\d{1,6}$/.test(value) ? Number(value) : null;
+}

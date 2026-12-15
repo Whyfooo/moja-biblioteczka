@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { moveSeries } from '../js/shelves.js';
+import { moveSeries, nextOrder, parseOrder } from '../js/shelves.js';
 
 const cases = () => [['a', 'b', 'c', 'd'], ['x', 'y'], []];
 const move = (id, target) => moveSeries(cases(), id, target)?.map(ids => ids.join('')) ?? null;
@@ -41,4 +41,17 @@ test('moveSeries: the input is not modified', () => {
   const input = cases();
   moveSeries(input, 'a', { caseIdx: 1, before: 'x' });
   assert.deepEqual(input, cases());
+});
+
+test('nextOrder: one after the highest, never 999 for an empty list', () => {
+  assert.equal(nextOrder([]), 0);
+  assert.equal(nextOrder([{ order: 46 }, { order: 3 }, {}, { order: NaN }]), 47);
+});
+
+test('parseOrder: empty means the end, 0 stays 0, bad text is rejected', () => {
+  const series = [{ order: 5 }];
+  assert.equal(parseOrder('  ', series), 6);
+  assert.equal(parseOrder('0', series), 0);
+  assert.equal(parseOrder('12', series), 12);
+  for (const text of ['-1', '1.5', 'abc']) assert.equal(parseOrder(text, series), null, text);
 });

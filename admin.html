@@ -300,7 +300,7 @@
       </div>
       <div class="form-group">
         <label>Kolejność na półce</label>
-        <input type="number" id="ns-order" autocomplete="off" placeholder="np. 10" min="0">
+        <input type="number" id="ns-order" autocomplete="off" placeholder="puste = na końcu" min="0">
       </div>
       <div class="form-group">
         <label>Kolor grzbietu</label>
@@ -380,6 +380,7 @@ import {
   DEFAULT_SPINE_WIDTH, defaultSpineWidth, docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl
 } from "./js/common.js";
 import { fetchSeriesVolumes } from "./js/serverdata.js";
+import { parseOrder } from "./js/shelves.js";
 import { formatVolumeNumbers, parseBulkVolumes, parseVolumeNumber, splitExisting, volumesWord } from "./js/volumes.js";
 
 let allSeries = [];
@@ -539,6 +540,8 @@ window.addSeries = () => withLockedButton('ns-submit', async () => {
   const name = document.getElementById('ns-name').value.trim();
   const shortName = document.getElementById('ns-short').value.trim();
   if(!name) { showFormMsg('ns-msg', 'Podaj nazwę.', 'err'); return; }
+  const order = parseOrder(document.getElementById('ns-order').value, allSeries);
+  if(order===null) { showFormMsg('ns-msg', 'Kolejność musi być liczbą całkowitą (0 lub więcej) albo pusta.', 'err'); return; }
   let ref;
   try {
     ref = await addDoc(collection(db,'series'), {
@@ -546,7 +549,7 @@ window.addSeries = () => withLockedButton('ns-submit', async () => {
       type: document.getElementById('ns-type').value,
       lang: document.getElementById('ns-lang').value,
       publisher: document.getElementById('ns-pub').value.trim(),
-      order: parseInt(document.getElementById('ns-order').value)||999,
+      order,
       spineColor: document.getElementById('ns-color').value,
       spineTextColor: document.getElementById('ns-textcolor').value,
     });
