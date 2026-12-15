@@ -12,14 +12,17 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
 | Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
-| Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione lokalnie 15.12.2026, **przed pushem i sprawdzeniem ręcznym** (lista w sekcji 5 specyfikacji) |
+| Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione lokalnie 15.12.2026, **bez pusha**. Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
 | Naprawa błędów B1–B7, model danych v2, migracja numeracji | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (22 testy `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (26 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD.json`. Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
+- Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
+  i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
+  **Ścieżka `--apply` nie była jeszcze uruchamiana** (testy obejmują tylko logikę wyboru i kontrolę kopii).
 - Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
@@ -127,6 +130,26 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
   okna edycji), a ładunki XSS nie wykonują się. Na starej wersji się wykonywały. Z prawdziwym Firebase sprawdzone tylko wczytywanie bez logowania.
 - Wersja została v1.6, bo wygląd się nie zmienił. Świadome różnice w działaniu: `docs/ETAP-1.md`, sekcja 6.
 
+## Diagnoza po sprawdzeniu ręcznym (15.12.2026)
+
+Porównano `admin.html` i `index.html` z `c8e9f45` i po etapie 1 w Firefoksie, na atrapie bazy. Zachowują się tak samo,
+jedyna różnica to naprawione „Usuń” przy „Destroy All Humans”. **Żaden z problemów nie jest regresją etapu 1.** Poprawek jeszcze nie ma.
+
+- **Tomy 1…53 zamiast dwóch:** jeden zapis (wspólny czas utworzenia) z 65 dokumentami: 1–53 i drugi raz 2–13.
+  Kliknięcie było więc jedno, a pole tekstowe miało co najmniej dwie linie z zakresami (np. `1-13` i `2-53`). Skąd się wzięły, nie ustalono.
+  Firefox przywraca zawartość tego pola po odświeżeniu strony. Kod nie usuwa powtórzeń w obrębie jednego wpisu i nie pokazuje, co doda.
+- **Po dodaniu serii** listy „Seria” w obu formularzach tomów nie przechodzą na nową serię, tylko wskazują pierwszą z listy
+  albo poprzednio wybraną. Najpewniej tak trafił do „Mushoku Tensei: Jobless Reincarnation” drugi tom 1 (14 mm).
+  Pojedyncze dodawanie nie sprawdza powtórzeń.
+- **Kolejność 999** przy pustym polu i **seria upuszczona na początek ląduje na końcu** (B2): stare zachowanie.
+- **Stan bazy po teście, do decyzji właściciela:** brak serii „Lord of the mysteries” (jej tom 1 jest sierotą) i tomu 2 „Ostatni Elf”,
+  65 sierot po „TEST”, powtórzony tom 1 „Mushoku Tensei”, „Classroom Of The Elite” na końcu regału 2.
+  Stan sprzed testu: `backups/backup-2026-12-15-przed-testem.json` (tylko lokalnie).
+
+## Propozycje
+
+- **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
+
 ## Znane problemy (szczegóły w `AUDIT.md`, sekcja 4)
 
 - **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) i `parseInt` w formularzach. Do naprawy w migracji, która będzie osobnym etapem (po kopii!).
@@ -136,7 +159,7 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
 - **B1:** tomy, które nie mieszczą się na 6. półce regału, znikają bez komunikatu.
 - **B2–B3:** błędne pozycje upuszczenia w drag & drop. Zapis kolejności nadpisuje wszystkie serie i nie wycofuje zmian po błędzie.
 - **B4:** brak walidacji w adminie (`NaN`, brak limitu zakresu, pusta nazwa).
-- **B5:** usunięcie serii zostawia jej tomy (dziś nie ma sierot).
+- **B5:** usunięcie serii zostawia jej tomy (sieroty po teście z 15.12.2026: `scripts/cleanup-orphans.mjs`).
 - **B7:** brak obsługi błędów w `admin.html` i `stats.html`.
 - **B9:** `covers/berserk_5.WEBP` (wielkie litery, w środku JPEG). Działa, dopóki nikt nie zmieni nazwy pliku.
 - **Q1–Q2:** duplikacja CSS (×3). Pakowanie półek jest wymieszane z DOM.
@@ -170,4 +193,5 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
 | `84022c1` | 15.12.2026 | XSS: `index.html` |
 | `596478e` | 15.12.2026 | XSS: `admin.html`, obsługa kliknięć przez `data-action` |
 | `0c82b9f` | 15.12.2026 | XSS: `stats.html`, strażnik na pliki HTML |
-| (ten commit) | 15.12.2026 | Dokumenty po etapie 1 |
+| `3eae806` | 15.12.2026 | Dokumenty po etapie 1 |
+| (ten commit) | 15.12.2026 | `scripts/cleanup-orphans.mjs` z testami, diagnoza w HANDOFF |
