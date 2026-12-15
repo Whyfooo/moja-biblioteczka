@@ -12,15 +12,15 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
 | Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
-| Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione lokalnie 15.12.2026, **bez pusha**. Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
+| Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `ce7ecae`). Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
 | Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | **zrobione 15.12.2026**: 103 serie, 608 tomów, 0 sierot, 0 różnic względem kopii sprzed testu |
-| Etap 1b: poprawki po teście (lista niżej) | zatwierdzone 15.12.2026, do zrobienia w osobnej sesji |
-| Naprawa pozostałych błędów B1–B7, model danych v2, migracja numeracji | do zrobienia |
+| Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione lokalnie 15.12.2026, **bez pusha**. Czeka na sprawdzenie ręczne |
+| Naprawa pozostałych błędów (B1, B3, B4 w oknach edycji, B7), model danych v2, migracja numeracji | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (33 testy `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (53 testy `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -138,7 +138,7 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
 ## Diagnoza po sprawdzeniu ręcznym (15.12.2026)
 
 Porównano `admin.html` i `index.html` z `c8e9f45` i po etapie 1 w Firefoksie, na atrapie bazy. Zachowują się tak samo,
-jedyna różnica to naprawione „Usuń” przy „Destroy All Humans”. **Żaden z problemów nie jest regresją etapu 1.** Poprawek jeszcze nie ma.
+jedyna różnica to naprawione „Usuń” przy „Destroy All Humans”. **Żaden z problemów nie jest regresją etapu 1.** Poprawki: etap 1b.
 
 - **Tomy 1…53 zamiast dwóch:** jeden zapis (wspólny czas utworzenia) z 65 dokumentami: 1–53 i drugi raz 2–13.
   Kliknięcie było więc jedno, a pole tekstowe miało co najmniej dwie linie z zakresami (np. `1-13` i `2-53`). Skąd się wzięły, nie ustalono.
@@ -151,32 +151,49 @@ jedyna różnica to naprawione „Usuń” przy „Destroy All Humans”. **Żad
   i tomu 2 „Ostatni Elf”, powtórzony tom 1 „Mushoku Tensei”, kolejność 35 serii w regale 2, 65 sierot po „TEST”.
   Kopia końcowa `backups/backup-2026-12-15-1823.json` i odczyt bazy nie różnią się od `backup-2026-12-15-przed-testem.json`.
 
-## Etap 1b: poprawki po teście (zatwierdzone przez właściciela 15.12.2026)
+## Etap 1b: poprawki po teście (15.12.2026)
 
-Do zrobienia w osobnej sesji. Nie są regresją, te błędy są też na żywej stronie.
+Plan zatwierdzony przez właściciela. Format danych się nie zmienił.
 
-1. **Dodawanie zbiorcze:** przed zapisem pytanie z podsumowaniem („Dodać 65 tomów (1–53) do serii X?”), pomijanie powtórzeń także
-   w obrębie jednego wpisu, odrzucanie niezrozumiałych linii (dziś `1 - 2` dodaje po cichu tylko tom 1), blokada przycisku podczas zapisu.
-2. **Formularze tomów:** po dodaniu serii oba wybierają ją automatycznie. Pojedyncze dodawanie ostrzega o powtórzonym numerze.
-   Przeglądarka nie przywraca starych wartości po odświeżeniu.
-3. **Usuwanie serii (B5):** blokada, gdy seria ma tomy (decyzja: blokada, nie usuwanie kaskadowe).
-4. **Przeciąganie (B2):** poprawna pozycja przy upuszczeniu na początku regału.
-5. **Kolejność:** puste pole oznacza „na końcu”, bez pokazywania 999.
+1. **Dodawanie zbiorcze:** linie `5`, `1-13` (dowolne spacje wokół myślnika) i `5 12` (numer, szerokość 1–99 mm).
+   Jedna zła linia blokuje cały wpis, a tekst zostaje w polu. Najwyżej 500 tomów naraz (jeden batch, wszystko albo nic).
+   Powtórzenia we wpisie są łączone, podana szerokość wygrywa z domyślną, a dwie różne szerokości tego samego tomu to błąd.
+   Przed zapisem `confirm` z liczbą, zakresem i pominiętymi numerami.
+2. **Formularze tomów:** po dodaniu serii oba wybierają ją po ID. Pojedynczy ostrzega o powtórzonym numerze (można dodać mimo to),
+   przyjmuje tom 0 i odrzuca ułamki. `autocomplete="off"` w obu zakładkach dodawania (Firefox bez tego przywraca pola).
+3. **Usuwanie serii (B5):** zablokowane, gdy seria ma tomy.
+4. **Przeciąganie (B2):** pozycja to „przed X / po X / koniec” (`moveSeries`). Początek dalszej półki oznacza miejsce przed pierwszą
+   serią tej półki, a nie początek regału. Lewy margines i szpary między seriami wstawiają przed następną serię.
+   Upuszczenie bez zmiany pozycji nic nie zapisuje.
+5. **Kolejność:** puste pole = najwyższa + 1, wpisane 0 zostaje 0. W bazie nie było żadnej serii z 999.
+
+Decyzje techniczne:
+- Istniejące tomy sprawdza świeży odczyt (`getDocsFromServer`), bo lista w pamięci może być niepełna, a `getDocs` bez sieci
+  potrafi zwrócić pusty wynik zamiast błędu. Błąd odczytu = brak zapisu.
+- Nowe funkcje są w nowych plikach (`js/serverdata.js`, `js/volumes.js`, `js/shelves.js`), bo etap 1 jest na żywej stronie,
+  a nowy eksport w `js/firebase.js` mógłby trafić na starą kopię z cache Pages.
+- Przyciski dodawania są zablokowane od kliknięcia do końca zapisu (też „Dodaj serię”).
+
+Sprawdzone w Firefoksie headless na atrapie (`tmp/atrapa/`, poza repo). Przeciąganie tylko zdarzeniami syntetycznymi, bo headless
+nie wysyła `drop` po ruchu myszy (tak samo w starej wersji). Z prawdziwym Firebase sprawdzone tylko odczyty, bez logowania.
+**Przeciągania nie testować na produkcji:** każde upuszczenie zapisuje wszystkie serie (B3).
 
 ## Propozycje
 
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
+- **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
+  a pole „Kolejność” prawie nic nie zmienia (właściciel, 15.12.2026).
+- Ostrzeżenie o powtórzonym numerze także w oknie edycji tomu (dziś edycja pozwala po cichu zrobić duplikat).
 
 ## Znane problemy (szczegóły w `AUDIT.md`, sekcja 4)
 
-- **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) i `parseInt` w formularzach. Do naprawy w migracji, która będzie osobnym etapem (po kopii!).
+- **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) i `parseInt` w oknie edycji tomu. Do naprawy w migracji, która będzie osobnym etapem (po kopii!).
 - Rozmyte tło okładki w popupie nigdy się nie pokazuje: `openPopup` ustawia `backgroundImage`, a następna linia (`background = ''`) je kasuje. Zostawione, bo naprawa zmienia wygląd.
 - **S3:** reguły nie walidują kształtu dokumentów.
 - **S4:** nie wiadomo, czy `apiKey` jest ograniczony do domeny.
 - **B1:** tomy, które nie mieszczą się na 6. półce regału, znikają bez komunikatu.
-- **B2–B3:** błędne pozycje upuszczenia w drag & drop. Zapis kolejności nadpisuje wszystkie serie i nie wycofuje zmian po błędzie.
-- **B4:** brak walidacji w adminie (`NaN`, brak limitu zakresu, pusta nazwa).
-- **B5:** usunięcie serii zostawia jej tomy (dziś nie ma sierot; gdyby się pojawiły: `scripts/cleanup-orphans.mjs`).
+- **B3:** zapis kolejności nadpisuje wszystkie serie i nie wycofuje zmian po błędzie.
+- **B4:** brak walidacji w oknach edycji (`NaN` w numerze tomu, pusta nazwa serii). Formularze dodawania naprawione w etapie 1b.
 - **B7:** brak obsługi błędów w `admin.html` i `stats.html`.
 - **B9:** `covers/berserk_5.WEBP` (wielkie litery, w środku JPEG). Działa, dopóki nikt nie zmieni nazwy pliku.
 - **Q1–Q2:** duplikacja CSS (×3). Pakowanie półek jest wymieszane z DOM.
@@ -187,9 +204,12 @@ Do zrobienia w osobnej sesji. Nie są regresją, te błędy są też na żywej s
 ## Co dalej (kolejność z AUDIT, sekcja 6)
 
 1. (opcjonalnie) ograniczyć `apiKey` do domeny w Google Cloud Console.
-2. Etap 1: sprawdzenie ręczne i push przez właściciela.
-3. Błędy B1–B5, B7.
+2. Etap 1b: sprawdzenie ręczne i push przez właściciela.
+3. Błędy B1, B3, B4 (okna edycji), B7.
 4. Model danych v2 i jedna migracja: numeracja połówkowa, `width` → `spineMm` z ułamkami, nowe pola, **dodanie pola `schemaVersion` do każdego dokumentu** (dziś nie ma wersji schematu). Skrypt migracji z domyślnym `--dry-run` i testami w `node:test`. Przed zapisem `npm run backup` i zgoda właściciela.
+   **Po migracji numeracji parsery muszą przyjmować tomy połówkowe (`6.5`):** `parseBulkVolumes` i `parseVolumeNumber` w `js/volumes.js`
+   oraz `parseInt` w `saveEditVolume`. Dziś formularze dodawania odrzucają je celowo, bo w bazie obowiązuje zapis `65`.
+   Zmienić też testy, które pilnują odrzucania.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
 7. Worker: ponowny deploy przez właściciela (nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415), potem integracja skanera z `admin.html` (po naprawie XSS, bo wynik to dane z zewnątrz).
@@ -214,4 +234,10 @@ Do zrobienia w osobnej sesji. Nie są regresją, te błędy są też na żywej s
 | `046cda8` | 15.12.2026 | `scripts/cleanup-orphans.mjs` z testami, diagnoza w HANDOFF |
 | `741e787` | 15.12.2026 | Kopie z godziną w nazwie, bez nadpisywania; wspólne pomocniki skryptów |
 | `a9f2fa8` | 15.12.2026 | `scripts/restore-diff.mjs` z testami, etap 1b w HANDOFF |
-| (ten commit) | 15.12.2026 | HANDOFF: baza przywrócona do stanu sprzed testu |
+| `ce7ecae` | 15.12.2026 | HANDOFF: baza przywrócona do stanu sprzed testu |
+| `2cfb095` | 15.12.2026 | 1b: dodawanie zbiorcze (`js/volumes.js`, `js/serverdata.js`) |
+| `e965ccd` | 15.12.2026 | 1b: formularze tomów |
+| `0615d63` | 15.12.2026 | 1b: blokada usuwania serii z tomami |
+| `96dc524` | 15.12.2026 | 1b: przeciąganie (`js/shelves.js`) |
+| `e7cb99e` | 15.12.2026 | 1b: puste pole kolejności, v1.7 |
+| (ten commit) | 15.12.2026 | Dokumenty po etapie 1b |
