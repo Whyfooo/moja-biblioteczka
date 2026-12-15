@@ -13,15 +13,19 @@ Stan na 15.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/common.js` | Escapowanie, `safeCoverUrl`, `safeColor`, grubości grzbietu, `docsToArray`. Bez importów, DOM i sieci, żeby dało się testować w Node. |
 | `js/firebase.js` | Inicjalizacja aplikacji i Firestore (`app`, `db`), funkcje Firestore z CDN. |
 | `js/auth.js` | `auth` i funkcje logowania. Osobno, bo `stats.html` nie potrzebuje Auth. |
-| `js/volumes.js` | Numery tomów: parsowanie wpisu zbiorczego i pola pojedynczego, duplikaty, zapis zakresów, odmiana „tom”. Bez importów. |
+| `js/schema.js` | Model danych v2: mapowanie v1→v2 (`volumeToV2`, `seriesToV2`), lista połówek, nowe dokumenty, `sources`. Bez importów, używa go też migracja. |
+| `js/inputs.js` | Parsery pól panelu: grubość, wymiary, strony, ISBN. `null` = puste, `undefined` = błąd. Bez importów. |
+| `js/deletefield.js` | `deleteField` z CDN, osobno z powodu cache Pages. Do usunięcia w fazie C. |
+| `js/volumes.js` | Numery tomów: parsowanie wpisu zbiorczego i pola pojedynczego (także 6.5), duplikaty, zapis zakresów, odmiana „tom”. |
 | `js/shelves.js` | Kolejność serii: `moveSeries` (przeciąganie), `nextOrder`, `parseOrder`. Bez importów. |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs` i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs` i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
 | `scripts/restore-diff.mjs` | Porównanie bazy z kopią i przywracanie zatwierdzonych różnic. Czysta logika w `scripts/lib/diff.mjs`. |
-| `scripts/lib/backups.mjs`, `scripts/lib/firestore.mjs` | Wspólne dla skryptów: nazwy i odczyt kopii; odczyt kolekcji i logowanie właściciela w terminalu. |
+| `scripts/migrate-v2.mjs` | Migracja bazy do v2, domyślnie dry-run. Czysta logika w `scripts/lib/migration.mjs`. |
+| `scripts/lib/backups.mjs`, `scripts/lib/firestore.mjs` | Wspólne dla skryptów: nazwy i odczyt kopii; odczyt kolekcji, zapis zmian w paczkach (`writeChanges`) i logowanie właściciela w terminalu. |
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |
 | `backups/`, `tmp/`, `AUDIT.md` | Lokalne, w `.gitignore`. |
@@ -35,7 +39,7 @@ jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym
 1. Init Firebase, rejestracja `onAuthStateChanged`.
 2. `loadData()`: dwa `getDocs` czytają całe kolekcje: `series` z `orderBy('order')` i `volumes` z `orderBy('seriesId')`. Brak cache.
 3. Serie są przydzielane do regałów według `bookcase`. Seria bez `bookcase` trafia w pamięci do najmniej zapełnionego regału (bez zapisu).
-4. `renderAll()` czyści DOM i pakuje tomy po kolei na 6 półek każdego regału z limitem `SHELF_W = 724` px. Szerokość tomu to `width` (albo domyślnie 9 dla mangi i 13 dla light novel) plus 1 px odstępu.
+4. `renderAll()` czyści DOM i pakuje tomy po kolei na 6 półek każdego regału z limitem `SHELF_W = 724` px. Szerokość tomu to `spineMm` (albo domyślnie 9 dla mangi i 13 dla light novel) plus 1 px odstępu.
 5. Po zalogowaniu `isAdmin = !!user` i ponowne rysowanie z drag & drop.
 6. Drop: `performDrop` dostaje cel `{caseIdx, before | after}` (bez obu: koniec regału), `moveSeries` zwraca nowe tablice albo `null`, gdy nic się nie zmienia (wtedy bez zapisu). Potem `scheduleSave` po 800 ms zapisuje `bookcase` i `order` **wszystkich** serii jednym `writeBatch`.
 
@@ -85,34 +89,49 @@ Każda wartość z bazy, formularza lub zewnętrznego API jest niezaufana. Zabez
   Resztę danych funkcja bierze z `allSeries` / `allVolumes` po ID.
 - **Nowy host okładek:** dopisać do `COVER_HOSTS` i dodać przypadek w `test/common.test.mjs`.
 
-## Model danych (Firestore)
+## Model danych (Firestore), wersja 2
+
+**Do fazy B baza jest w v1.** Strony mapują dokumenty po odczycie (`seriesToV2`, `volumeToV2`), więc reszta kodu zna tylko v2
+(`index.html` mapuje tylko tomy, a `stats.html` nic, bo nie używają innych zmienionych pól).
+W v1 grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowych pól, a tomy 6.5 i 7.5 są zapisane jako 65 i 75.
 
 **`series/{autoId}`**
 
 | Pole | Typ | Uwagi |
 |---|---|---|
+| `schemaVersion` | `2` | |
 | `name` | string | |
 | `shortName` | string | napis na grzbiecie |
 | `type` | `manga` / `light novel` / `manhwa` / `special` | w bazie obecnie bez `manhwa` |
 | `lang` | `PL` / `EN` | |
 | `publisher` | string | dowolny tekst, bez normalizacji |
+| `heightMm`, `widthMm` | number / null | format tomów serii |
+| `sources` | mapa | źródła wartości, niżej |
 | `order` | number | pozycja w regale po drag & drop; przy dodaniu z pustym polem najwyższa + 1 |
-| `bookcase` | number 0–2 | zapisywany tylko przez drag & drop w `index.html` |
+| `bookcase` | number 0–2 | zapisywany tylko przez drag & drop w `index.html`, nowa seria go nie ma |
 | `spineColor`, `spineTextColor` | hex | |
 
 **`volumes/{autoId}`**
 
 | Pole | Typ | Uwagi |
 |---|---|---|
+| `schemaVersion` | `2` | |
 | `seriesId` | string | ID dokumentu w `series` |
-| `volNumber` | number | formularze dodawania przyjmują tylko liczby całkowite, okno edycji używa `parseInt`. Tomy połówkowe są dziś zapisane jako ×10 (`65` = 6.5), patrz HANDOFF. |
-| `width` | number (całkowite) | **ręcznie zmierzona grubość grzbietu w mm**, rysowana jako px (1 mm = 1 px) |
+| `volNumber` | number | całkowity albo połówkowy (6.5) |
+| `spineMm` | number / null | **grubość grzbietu w mm**, do 0,1; rysowana jako px. `null` = nieznana, regał rysuje wtedy domyślne 9 lub 13 |
+| `heightMm`, `widthMm` | number / null | wymiary okładki; `null` = jak w serii |
+| `pages` | number / null | |
+| `isbn` | string / null | 13 cyfr bez myślników, sprawdzona cyfra kontrolna |
+| `sources` | mapa | źródła wartości, niżej |
 | `read` | bool | |
 | `coverUrl` | string | pełny URL `https://whyfooo.github.io/moja-biblioteczka/covers/...` albo pusty |
-| `note` | string | tylko po edycji tomu |
+| `note` | string | tylko po edycji tomu, pola może nie być |
+
+`sources` mówi, skąd są `spineMm`, `heightMm`, `widthMm` i `pages`: `manual` (pomiar), `bn` (wysokość w pełnych cm,
+prawdopodobnie w górę), `openlibrary`, `estimate` (szacunek). Wartość `null` nie ma wpisu. Zapis ręczny przechodzi przez `withManualSources`.
 
 Kolejność na regale wyznaczają `series.bookcase` i `series.order`, a w obrębie serii `volNumber`. Numer półki nie jest
-nigdzie zapisany, bo wynika z pakowania przy rysowaniu. Dokumenty nie mają wersji schematu.
+nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 
 ## Niezmienniki (nie łamać)
 
@@ -121,11 +140,15 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu. Dokumenty nie mają wers
 - Każda seria musi mieć `order` (a tom `seriesId`), bo `orderBy` pomija dokumenty bez tego pola i znikają one z widoku.
 - `seriesId` w tomach odwołuje się do ID dokumentów serii. Nie zmieniać ID istniejących dokumentów.
 - `coverUrl` to pełne URL-e do `covers/` na GitHub Pages. Zmiana nazwy lub wielkości liter pliku okładki psuje link (Pages rozróżnia wielkość liter, Windows nie).
-- `width` to prawdziwe pomiary. Nie nadpisywać ich wartościami domyślnymi ani szacunkami.
+- Wartości ze źródłem `manual` to pomiary. Automat nie może ich nadpisać, a wartości domyślnych nie zapisuje się wcale (`null`).
+- `schemaVersion: 2` zapisywać tylko z kompletem pól v2 i bez starego `width`, bo migracja pomija takie dokumenty.
+  Zapisy częściowe („przeczytane”, przeciąganie) nie zmieniają wersji.
+- Wysokość z BN trafia do serii i tylko wtedy, gdy seria jej nie ma. Wymiar w tomie wygrywa z wymiarem serii.
+- Tomy połówkowe poprawia tylko jawna lista `HALF_VOLUMES`, nigdy reguła. Bleach 71 jest prawdziwy.
 - Indeks `volumes: seriesId ↑, volNumber ↑` musi istnieć, inaczej zakładka „Tomy” w adminie nie wczyta się.
 - Seria z tomami nie może zostać usunięta. Panel sprawdza to świeżym odczytem przez `js/serverdata.js`, nie listą w pamięci.
 - Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
-- Wersja SDK w `js/firebase.js`, `js/auth.js` i `js/serverdata.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase.
+- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase.
 - Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki
@@ -137,5 +160,6 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu. Dokumenty nie mają wers
   Strażnik w `test/pages.test.mjs` nie przepuszcza dziś `?v=`, więc trzeba go wtedy poprawić.
 - Strona nie działa otwarta z dysku (`file://`), bo przeglądarka blokuje importy. Potrzebny lokalny serwer.
 - Strażnik w testach łapie tylko znane wzorce. Nowy kod z `innerHTML` trzeba przejrzeć ręcznie.
-- `width` w mm jest rysowane w px. Fizyczna półka ma ok. 750 mm, a kod przyjmuje 724.
-- Domyślne grubości są w `js/common.js`, ale dodanie i edycja pojedynczego tomu nadal zapisują 9 także dla light novel (AUDIT 3.2).
+- **Stare `width` (v1) to grubość grzbietu, a `widthMm` (v2) to szerokość okładki.**
+- `spineMm` w mm jest rysowane w px. Fizyczna półka ma ok. 750 mm, a kod przyjmuje 724.
+- Domyślne grubości (`js/common.js`) służą tylko do rysowania. Panel ich nie zapisuje.

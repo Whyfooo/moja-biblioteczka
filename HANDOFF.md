@@ -14,20 +14,26 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
 | Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `ce7ecae`). Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
 | Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | **zrobione 15.12.2026**: 103 serie, 608 tomów, 0 sierot, 0 różnic względem kopii sprzed testu |
-| Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione lokalnie 15.12.2026, **bez pusha**. Czeka na sprawdzenie ręczne |
-| Naprawa pozostałych błędów (B1, B3, B4 w oknach edycji, B7), model danych v2, migracja numeracji | do zrobienia |
+| Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione i wypchnięte przez właściciela (`origin/main` = `5d8402b`) |
+| Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione lokalnie 15.12.2026, **czeka na push właściciela** |
+| Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | do zrobienia przez właściciela, najwcześniej godzinę po pushu fazy A |
+| Etap 2, faza C: usunięcie obsługi v1 z kodu stron | później, co najmniej tydzień po fazie B |
+| Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (53 testy `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (75 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
   `--apply` użyte raz na produkcji 15.12.2026 (65 sierot po teście), bez błędów.
 - Porównanie bazy z kopią: `node scripts/restore-diff.mjs --backup <plik>` (domyślnie dry-run). `--save-plan <plik>` zapisuje plan,
-  w którym nic nie jest zatwierdzone. `--plan <plik> --apply` wykonuje tylko wpisy z `"approved": true`, jednym zapisem i z tymi samymi ID.
+  w którym nic nie jest zatwierdzone. `--plan <plik> --apply` wykonuje tylko wpisy z `"approved": true`, z tymi samymi ID, w paczkach po 400 (do 400 zmian to jeden zapis).
+  `--approve-updates` przy `--save-plan` zatwierdza od razu wszystkie zmiany pól (wycofanie migracji), ale nie tworzenie ani usuwanie.
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
+- Migracja do v2: `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
+  Na produkcji jeszcze nieużyta. Kolejność kroków: „Etap 2” niżej.
 - Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
@@ -89,7 +95,7 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 - **Bleach tom 71 jest prawdziwy** (seria ma tomy 1–3 i 71). To nie literówka i nie zapis połówkowy.
 - **Oregairu (My Youth Romantic Comedy Is Wrong, As I Expected):** w bazie są tomy 1–14 oraz `65` i `75` (= 6.5 i 7.5).
   Tomów 10.5 i 14.5 celowo nie ma w bazie (właściciel ich wtedy nie miał). Okładki `covers/oregairu_105` i `_145` czekają na dodanie tych tomów.
-  **Przy dodawaniu zapisać numer jako 10.5 / 14.5, nie 105 / 145**, ale dopiero po migracji numeracji.
+  **Przy dodawaniu zapisać numer jako 10.5 / 14.5, nie 105 / 145.** Można od v1.8.
 
 ## Kluczowe decyzje
 
@@ -178,6 +184,40 @@ Sprawdzone w Firefoksie headless na atrapie (`tmp/atrapa/`, poza repo). Przecią
 nie wysyła `drop` po ruchu myszy (tak samo w starej wersji). Z prawdziwym Firebase sprawdzone tylko odczyty, bez logowania.
 **Przeciągania nie testować na produkcji:** każde upuszczenie zapisuje wszystkie serie (B3).
 
+## Etap 2: model danych v2 (15.12.2026)
+
+Specyfikacja, decyzje D1–D6 i lista połówek: `docs/ETAP-2.md`. Schemat: ARCHITECTURE.md, „Model danych”.
+
+**Faza B, robi właściciel:**
+1. Zamknąć wszystkie stare karty panelu (stary kod obciąłby 6.5 do 6).
+2. `npm run backup` i zapisać nazwę pliku. To kopia do wycofania.
+3. `node scripts/migrate-v2.mjs`: 711 zmian (mniej, jeśli coś edytowano po fazie A), 0 problemów. Zmian numeru 2, chyba że te tomy już zapisano w panelu.
+4. `node scripts/migrate-v2.mjs --apply`, potem ponowny dry-run (0 zmian) i `npm run backup`.
+
+**Przerwanie:** strona działa, bo czyta oba formaty. Nowy `npm run backup` i znowu `--apply`; skrypt weźmie tylko resztę.
+
+**Wycofanie** (`KOPIA` = plik sprzed migracji). Cofa też późniejsze edycje tych dokumentów, więc najpierw przejrzeć plan:
+1. `npm run backup`
+2. `node scripts/restore-diff.mjs --backup KOPIA --save-plan tmp/rollback.json --approve-updates`
+3. `node scripts/restore-diff.mjs --backup KOPIA --plan tmp/rollback.json`, a po sprawdzeniu to samo z `--apply`.
+
+Kod fazy A zostaje. **Nie wracać do v1.7, dopóki w bazie są dokumenty v2.**
+
+Decyzje techniczne:
+- Strony i skrypt używają tego samego mapowania (`js/schema.js`) z listą połówek, więc 6.5 i 7.5 są dobrze pokazane już przed migracją.
+- Pola liczbowe w panelu są tekstowe (`inputmode`). Pole `type="number"` potrafi oddać pusty tekst zamiast „12,5” i wartość po cichu by zniknęła.
+- `parseBulkVolumes` zwraca grubość nadal pod kluczem `width`, bo stary `admin.html` z cache może go czytać. Zmienić w fazie C.
+- `deleteField` jest w osobnym `js/deletefield.js` z powodu cache Pages (ARCHITECTURE, „Pułapki”).
+- Przed migracją tabela tomów w panelu pokazuje 6.5 i 7.5 na końcu serii, bo sortuje ją baza.
+
+Sprawdzone: testy, próba migracji na kopii i dry-run na żywej bazie, panel i regały w Firefoksie na atrapie, `index.html` i `stats.html`
+na prawdziwej bazie (tylko odczyt). **Niesprawdzone:** prawdziwy zapis v2 do Firestore z panelu i ze skryptu.
+
+**Do zmierzenia przez właściciela (D5):** Wotakoi 1, Elden Ring 1, Ostatni Elf 1–2, Bocchi the Rock 1–2, Higehiro 1, 2 i 5, Oregairu 2.
+
+**Faza C, do usunięcia:** gałąź v1 i `HALF_VOLUMES` w `js/schema.js` (skrypt migracji z nich korzysta, więc usunąć go razem z testami),
+`width: deleteField()` w `admin.html`, `js/deletefield.js`, `DEFAULT_SPINE_WIDTH` jako eksport, klucz `width` w `parseBulkVolumes`.
+
 ## Propozycje
 
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
@@ -187,13 +227,13 @@ nie wysyła `drop` po ruchu myszy (tak samo w starej wersji). Z prawdziwym Fireb
 
 ## Znane problemy (szczegóły w `AUDIT.md`, sekcja 4)
 
-- **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) i `parseInt` w oknie edycji tomu. Do naprawy w migracji, która będzie osobnym etapem (po kopii!).
+- **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) zostaje w bazie do fazy B. Strony v1.8 pokazują ją już poprawnie.
 - Rozmyte tło okładki w popupie nigdy się nie pokazuje: `openPopup` ustawia `backgroundImage`, a następna linia (`background = ''`) je kasuje. Zostawione, bo naprawa zmienia wygląd.
 - **S3:** reguły nie walidują kształtu dokumentów.
 - **S4:** nie wiadomo, czy `apiKey` jest ograniczony do domeny.
 - **B1:** tomy, które nie mieszczą się na 6. półce regału, znikają bez komunikatu.
 - **B3:** zapis kolejności nadpisuje wszystkie serie i nie wycofuje zmian po błędzie.
-- **B4:** brak walidacji w oknach edycji (`NaN` w numerze tomu, pusta nazwa serii). Formularze dodawania naprawione w etapie 1b.
+- **B4:** okno edycji serii pozwala zapisać pustą nazwę. Reszta naprawiona (etap 1b i 2).
 - **B7:** brak obsługi błędów w `admin.html` i `stats.html`.
 - **B9:** `covers/berserk_5.WEBP` (wielkie litery, w środku JPEG). Działa, dopóki nikt nie zmieni nazwy pliku.
 - **Q1–Q2:** duplikacja CSS (×3). Pakowanie półek jest wymieszane z DOM.
@@ -204,12 +244,9 @@ nie wysyła `drop` po ruchu myszy (tak samo w starej wersji). Z prawdziwym Fireb
 ## Co dalej (kolejność z AUDIT, sekcja 6)
 
 1. (opcjonalnie) ograniczyć `apiKey` do domeny w Google Cloud Console.
-2. Etap 1b: sprawdzenie ręczne i push przez właściciela.
-3. Błędy B1, B3, B4 (okna edycji), B7.
-4. Model danych v2 i jedna migracja: numeracja połówkowa, `width` → `spineMm` z ułamkami, nowe pola, **dodanie pola `schemaVersion` do każdego dokumentu** (dziś nie ma wersji schematu). Skrypt migracji z domyślnym `--dry-run` i testami w `node:test`. Przed zapisem `npm run backup` i zgoda właściciela.
-   **Po migracji numeracji parsery muszą przyjmować tomy połówkowe (`6.5`):** `parseBulkVolumes` i `parseVolumeNumber` w `js/volumes.js`
-   oraz `parseInt` w `saveEditVolume`. Dziś formularze dodawania odrzucają je celowo, bo w bazie obowiązuje zapis `65`.
-   Zmienić też testy, które pilnują odrzucania.
+2. Etap 2: push fazy A, sprawdzenie na serii TEST (lista w `docs/ETAP-2.md`), faza B. Dopiero potem faza C.
+3. Dodać tomy Oregairu 10.5 i 14.5 (po pushu fazy A, numery z kropką), okładki już są w `covers/`.
+4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
 7. Worker: ponowny deploy przez właściciela (nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415), potem integracja skanera z `admin.html` (po naprawie XSS, bo wynik to dane z zewnątrz).
@@ -240,4 +277,12 @@ nie wysyła `drop` po ruchu myszy (tak samo w starej wersji). Z prawdziwym Fireb
 | `0615d63` | 15.12.2026 | 1b: blokada usuwania serii z tomami |
 | `96dc524` | 15.12.2026 | 1b: przeciąganie (`js/shelves.js`) |
 | `e7cb99e` | 15.12.2026 | 1b: puste pole kolejności, v1.7 |
-| (ten commit) | 15.12.2026 | Dokumenty po etapie 1b |
+| `5d8402b` | 15.12.2026 | Dokumenty po etapie 1b |
+| `950567d` | 15.12.2026 | 2: specyfikacja (`docs/ETAP-2.md`) |
+| `bcc19f0` | 15.12.2026 | 2: mapowanie v1→v2 (`js/schema.js`) |
+| `af13b69` | 15.12.2026 | 2: połówki, ułamki, `js/inputs.js` |
+| `fc8f525` | 15.12.2026 | 2: `restore-diff.mjs` w paczkach, `--approve-updates` |
+| `02a7615` | 15.12.2026 | 2: `scripts/migrate-v2.mjs` |
+| `b60938b` | 15.12.2026 | 2: `index.html` czyta v1 i v2, v1.8 |
+| `abc8928` | 15.12.2026 | 2: `admin.html` na v2, nowe pola w oknach edycji |
+| (ten commit) | 15.12.2026 | Dokumenty po fazie A |

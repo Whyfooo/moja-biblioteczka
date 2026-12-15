@@ -28,6 +28,11 @@ Zatwierdzone w całości: D1–D6 zgodnie z rekomendacjami i oba wiersze tabeli 
 - 9 mm: Wotakoi 1, Elden Ring 1, Ostatni Elf 1 i 2, Bocchi the Rock 1 i 2, Higehiro 5
 - 13 mm: Higehiro 1 i 2, Oregairu 2
 
+## Różnice w realizacji
+
+Zaakceptowane przez właściciela: pola liczbowe są tekstowe (`inputmode`) zamiast `type="number"` ze `step`, a „Wydawnictwo”
+w edycji serii zajmuje cały wiersz.
+
 ## Schemat v2
 
 ### Tom (`volumes`)

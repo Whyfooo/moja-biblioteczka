@@ -37,7 +37,7 @@
      `node:test`, bez nowych zależności. Resztę sprawdza się ręcznie według listy „do sprawdzenia ręcznie” w raporcie.
   4. **Commity:** commit lokalny po każdym kroku, zgodnie z szablonem. Bez `git push` (patrz wyżej).
   5. **Wydanie:** nie ma instalatora ani builda. „Wydanie” to push właściciela na `main`. Przy zmianach
-     widocznych dla użytkownika podbij wersję w `index.html` (teraz v1.7) i opisz zmianę w HANDOFF.md.
+     widocznych dla użytkownika podbij wersję w `index.html` (teraz v1.8) i opisz zmianę w HANDOFF.md.
   6. **Język:** nowy kod (nazwy i komentarze) po angielsku, teksty interfejsu i dokumenty po polsku. Istniejącego
      kodu nie przepisuj tylko z powodu języka. Komunikaty w `scripts/backup.mjs` mogą zostać po polsku.
   7. **Sieć:** dozwolone są Firebase, Worker właściciela (Cloudflare), Mistral przez Workera i źródła metadanych
@@ -122,4 +122,6 @@ inaczej niż w poleceniu (do oceny) → ograniczenia / znane problemy → do spr
 - **Dane w HTML:** żadna wartość z bazy, formularza ani API nie trafia do `innerHTML`, atrybutu, stylu ani URL-a bez funkcji z `js/common.js`
   (tabela w ARCHITECTURE.md, „Bezpieczne renderowanie”). Nigdy nie wstawiać danych do `onclick`.
 - **Wspólny kod:** w `js/`. `js/config.js` i `js/common.js` bez importów, bo czyta je też Node.
+- **Model danych:** odczyt przez `volumeToV2` / `seriesToV2`, nowe dokumenty przez `newVolume` / `newSeries`, edycja przez `withManualSources` (`js/schema.js`).
+- **Pola liczbowe w panelu:** `type="text"` z `inputmode` i parser z `js/inputs.js` (`null` = puste, `undefined` = błąd), nigdy `parseInt`.
 - **Testy:** `test/*.test.mjs`, zmyślone dane, uruchamiane przez `npm test` przed commitem.
