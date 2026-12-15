@@ -2,6 +2,8 @@ name = "moja-biblioteczka-scan"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 send_metrics = false
+workers_dev = true
+preview_urls = false
 
 # Plain (non-secret) configuration. MISTRAL_API_KEY is a secret:
 # production: `npx wrangler secret put MISTRAL_API_KEY`, local: worker/.dev.vars (gitignored).

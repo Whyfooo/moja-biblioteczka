@@ -1,6 +1,6 @@
 # HANDOFF: Moja Biblioteczka
 
-Stan na 14.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
+Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
 
 ## Stan
 
@@ -10,7 +10,7 @@ Stan na 14.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: kopia zapasowa (`scripts/backup.mjs`) | zrobione, kopia z 14.12.2026 zweryfikowana |
 | Etap 0: reguły i indeksy w repo | zrobione (tylko odzwierciedlenie konsoli, bez deployu) |
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
-| Worker skanera (`worker/`, `POST /scan`) | kod i testy gotowe, **nie wdrożony** (deploy robi właściciel). Integracja z panelem: osobny etap |
+| Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
 | Naprawa XSS, błędów, model danych v2, migracja numeracji | do zrobienia |
 
 ## Jak uruchomić
@@ -19,6 +19,17 @@ Stan na 14.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD.json`. Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
+
+## Worker na produkcji
+
+- Adres: `https://moja-biblioteczka-scan.biblioteczka-worker.workers.dev` (endpoint `POST /scan`).
+- Sekret `MISTRAL_API_KEY` ustawiony przez `wrangler secret put`.
+- Testy na żywo 14.12.2026 (właściciel), oba z odpowiedzią 200:
+  - przód okładki → tytuł i tom (ERASED, 1),
+  - tył okładki → ISBN 9788380012080, zgodny z egzemplarzem.
+- Plik `okladka.jpg` dawał 415. Najpewniej w środku nie był JPEG-iem (Worker porównuje sygnaturę bajtów z `Content-Type`),
+  więc to raczej nie błąd Workera. **Do sprawdzenia.**
+- `workers_dev = true` i `preview_urls = false` są w `wrangler.toml` od 15.12.2026, po ostatnim znanym wdrożeniu. Zadziałają dopiero po następnym deployu.
 
 ## Zależności
 
@@ -110,7 +121,7 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 4. Model danych v2 i jedna migracja: numeracja połówkowa, `width` → `spineMm` z ułamkami, nowe pola, **dodanie pola `schemaVersion` do każdego dokumentu** (dziś nie ma wersji schematu). Skrypt migracji z domyślnym `--dry-run` i testami w `node:test`. Przed zapisem `npm run backup` i zgoda właściciela.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Worker: deploy przez właściciela, potem test prawdziwym tokenem i integracja skanera z `admin.html` (po naprawie XSS, bo wynik to dane z zewnątrz).
+7. Worker: ponowny deploy przez właściciela (nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415), potem integracja skanera z `admin.html` (po naprawie XSS, bo wynik to dane z zewnątrz).
 
 ## Commity
 
@@ -118,4 +129,5 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 |---|---|---|
 | `0f98e69` … `83b5576` | 2–9.06.2026 | 55 commitów „Add files via upload” z interfejsu GitHuba (całe pliki podmieniane) |
 | `3d512b2` | 14.12.2026 | Etap 0: skrypt kopii, reguły/indeksy w repo, CLAUDE/ARCHITECTURE/HANDOFF, `.gitignore` |
-| (ten commit) | 14.12.2026 | Worker skanera okładek (`worker/`): `POST /scan`, testy, dokumentacja. Bez deployu |
+| `3a206c8` | 14.12.2026 | Worker skanera okładek (`worker/`): `POST /scan`, testy, dokumentacja. Bez deployu |
+| (ten commit) | 15.12.2026 | Porządki po wdrożeniu Workera: HANDOFF, `workers_dev` i `preview_urls` w `wrangler.toml` |
