@@ -165,7 +165,7 @@
   input[type=color] { padding: 2px 4px; height: 34px; cursor: pointer; }
   select option { background: var(--bg2); }
   .form-actions { margin-top: 1rem; display: flex; gap: 0.5rem; align-items: center; }
-  .form-msg { font-size: 0.75rem; margin-left: 0.5rem; }
+  .form-msg { font-size: 0.75rem; margin-left: 0.5rem; white-space: pre-line; }
   .form-msg.ok { color: #88cc88; }
   .form-msg.err { color: var(--accent); }
 
@@ -332,7 +332,7 @@
     </div>
     <textarea id="av-vols" placeholder="1-13&#10;lub&#10;1 9&#10;2 9&#10;3 10"></textarea>
     <div class="form-actions">
-      <button class="btn btn-success" onclick="bulkAddVolumes()">Dodaj tomy</button>
+      <button class="btn btn-success" id="av-submit" onclick="bulkAddVolumes()">Dodaj tomy</button>
       <span class="form-msg" id="av-msg"></span>
     </div>
 
@@ -379,6 +379,8 @@ import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from ".
 import {
   DEFAULT_SPINE_WIDTH, defaultSpineWidth, docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl
 } from "./js/common.js";
+import { fetchSeriesVolumes } from "./js/serverdata.js";
+import { formatVolumeNumbers, parseBulkVolumes, splitExisting, volumesWord } from "./js/volumes.js";
 
 let allSeries = [];
 let allVolumes = [];
@@ -392,6 +394,22 @@ function showStatus(msg, ok=true) {
   setTimeout(() => bar.style.display='none', 3000);
 }
 window.showStatus = showStatus;
+
+// ---- FORMS ----
+function showFormMsg(id, text, kind='') {
+  const msg = document.getElementById(id);
+  msg.textContent = text;
+  msg.className = 'form-msg ' + kind;
+}
+
+// Keeps the button disabled until the whole action ends, so a second click cannot save twice.
+async function withLockedButton(id, action) {
+  const btn = document.getElementById(id);
+  if(btn.disabled) return;
+  btn.disabled = true;
+  try { await action(); }
+  finally { btn.disabled = false; }
+}
 
 // ---- AUTH ----
 onAuthStateChanged(auth, user => {
@@ -540,45 +558,47 @@ window.addSeries = async () => {
 };
 
 // ---- BULK ADD VOLUMES ----
-window.bulkAddVolumes = async () => {
-  const msg = document.getElementById('av-msg');
+window.bulkAddVolumes = () => withLockedButton('av-submit', async () => {
+  const field = document.getElementById('av-vols');
   const seriesId = document.getElementById('av-series').value;
-  const raw = document.getElementById('av-vols').value.trim();
-  if(!seriesId||!raw) { msg.textContent='Wybierz serię i wpisz tomy.'; msg.className='form-msg err'; return; }
-
+  const raw = field.value;
   const series = allSeries.find(s=>s.id===seriesId);
-  const defaultW = defaultSpineWidth(series?.type);
+  if(!series||!raw.trim()) { showFormMsg('av-msg', 'Wybierz serię i wpisz tomy.', 'err'); return; }
 
-  const lines = raw.split('\n').map(l=>l.trim()).filter(Boolean);
-  const entries = [];
-  for(const line of lines) {
-    const rangeMatch = line.match(/^(\d+)-(\d+)$/);
-    if(rangeMatch) {
-      const from = parseInt(rangeMatch[1]), to = parseInt(rangeMatch[2]);
-      for(let i=from;i<=to;i++) entries.push({num:i,width:defaultW});
-    } else {
-      const parts = line.split(/\s+/);
-      entries.push({num:parseInt(parts[0]),width:parts[1]?parseInt(parts[1]):defaultW});
-    }
-  }
+  const { entries, errors } = parseBulkVolumes(raw, defaultSpineWidth(series.type));
+  if(errors.length) { showFormMsg('av-msg', ['Nic nie dodano.', ...errors].join('\n'), 'err'); return; }
 
+  let added;
   try {
+    showFormMsg('av-msg', 'Sprawdzanie...');
+    const { toAdd, skipped } = splitExisting(entries, await fetchSeriesVolumes(seriesId));
+    if(!toAdd.length) { showFormMsg('av-msg', 'Nic nie dodano: seria ma już wszystkie te tomy.', 'err'); return; }
+
+    const count = `${toAdd.length} ${volumesWord(toAdd.length)}`;
+    const skippedNote = skipped.length ? `\n\nPominięte, już są w serii: ${formatVolumeNumbers(skipped)}.` : '';
+    if(!confirm(`Dodać ${count} (${formatVolumeNumbers(toAdd.map(e=>e.num))}) do serii „${series.name}”?${skippedNote}`)) {
+      showFormMsg('av-msg', 'Anulowano, nic nie dodano.');
+      return;
+    }
+
+    showFormMsg('av-msg', 'Zapisywanie...');
     const batch = writeBatch(db);
-    const existing = new Set(allVolumes.filter(v=>v.seriesId===seriesId).map(v=>v.volNumber));
-    let added=0, skipped=0;
-    entries.forEach(({num,width}) => {
-      if(existing.has(num)) { skipped++; return; }
-      const ref = doc(collection(db,'volumes'));
-      batch.set(ref, {seriesId, volNumber:num, width, read:false, coverUrl:''});
-      added++;
+    toAdd.forEach(({num,width}) => {
+      batch.set(doc(collection(db,'volumes')), {seriesId, volNumber:num, width, read:false, coverUrl:''});
     });
     await batch.commit();
-    msg.textContent=`Dodano ${added} tomów${skipped?', pominięto '+skipped+' (już istniały)':''}.`;
-    msg.className='form-msg ok';
-    document.getElementById('av-vols').value='';
-    await loadVolumes();
-  } catch(e) { msg.textContent='Błąd: '+e.message; msg.className='form-msg err'; }
-};
+    added = `Dodano ${count}${skipped.length?`, pominięto ${skipped.length} (już były w serii)`:''}.`;
+    if(field.value===raw) field.value = '';
+  } catch(e) { showFormMsg('av-msg', 'Błąd, nic nie dodano: '+e.message, 'err'); return; }
+  await reloadAfterSave('av-msg', added, loadVolumes);
+});
+
+// The save has already succeeded here, so a failed refresh must not look like a failed save.
+async function reloadAfterSave(msgId, text, reload) {
+  showFormMsg(msgId, text, 'ok');
+  try { await reload(); }
+  catch(e) { showFormMsg(msgId, `${text} Nie udało się odświeżyć listy: ${e.message}`, 'err'); }
+}
 
 // ---- SINGLE VOLUME ----
 window.addSingleVolume = async () => {
