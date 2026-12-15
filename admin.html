@@ -376,7 +376,9 @@
 <script type="module">
 import { db, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
-import { DEFAULT_SPINE_WIDTH, defaultSpineWidth, docsToArray } from "./js/common.js";
+import {
+  DEFAULT_SPINE_WIDTH, defaultSpineWidth, docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl
+} from "./js/common.js";
 
 let allSeries = [];
 let allVolumes = [];
@@ -438,22 +440,22 @@ function renderSeriesTable() {
   const typeClass = {manga:'badge-manga','light novel':'badge-ln',manhwa:'badge-manhwa',special:'badge-special'};
   tbody.innerHTML = allSeries.map(s => `
     <tr>
-      <td>${s.name}</td>
-      <td><span class="badge ${typeClass[s.type]||'badge-manga'}">${s.type}</span></td>
-      <td><span class="badge ${s.lang==='PL'?'badge-pl':'badge-en'}">${s.lang}</span></td>
-      <td style="color:var(--text-dim)">${s.publisher||'–'}</td>
-      <td><span class="color-swatch" style="background:${s.spineColor}"></span>${s.spineColor}</td>
-      <td style="color:var(--text-dim)">${s.order??'–'}</td>
+      <td>${escapeHtml(s.name)}</td>
+      <td><span class="badge ${escapeAttr(typeClass[s.type]||'badge-manga')}">${escapeHtml(s.type)}</span></td>
+      <td><span class="badge ${s.lang==='PL'?'badge-pl':'badge-en'}">${escapeHtml(s.lang)}</span></td>
+      <td style="color:var(--text-dim)">${escapeHtml(s.publisher||'–')}</td>
+      <td><span class="color-swatch" style="background:${safeColor(s.spineColor, 'transparent')}"></span>${escapeHtml(s.spineColor)}</td>
+      <td style="color:var(--text-dim)">${escapeHtml(s.order??'–')}</td>
       <td style="display:flex;gap:0.4rem">
-        <button class="btn" style="font-size:0.65rem;padding:0.2rem 0.6rem" onclick="editSeries('${s.id}')">Edytuj</button>
-        <button class="btn btn-danger" style="font-size:0.65rem;padding:0.2rem 0.6rem" onclick="deleteSeries('${s.id}','${s.name.replace(/'/g,"\\'")}')">Usuń</button>
+        <button class="btn" style="font-size:0.65rem;padding:0.2rem 0.6rem" data-action="edit-series" data-id="${escapeAttr(s.id)}">Edytuj</button>
+        <button class="btn btn-danger" style="font-size:0.65rem;padding:0.2rem 0.6rem" data-action="delete-series" data-id="${escapeAttr(s.id)}">Usuń</button>
       </td>
     </tr>
   `).join('');
 }
 
 function populateSeriesSelects() {
-  const opts = allSeries.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  const opts = allSeries.map(s=>`<option value="${escapeAttr(s.id)}">${escapeHtml(s.name)}</option>`).join('');
   ['av-series','sv-series','vol-series-filter'].forEach(id=>{
     const el = document.getElementById(id);
     if(!el) return;
@@ -477,23 +479,42 @@ window.renderVolumesTable = () => {
   if(!vols.length) { tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-faint);padding:1rem">Brak tomów.</td></tr>'; return; }
   tbody.innerHTML = vols.map(v => {
     const s = allSeries.find(s=>s.id===v.seriesId);
+    const coverUrl = safeCoverUrl(v.coverUrl);
     return `<tr>
-      <td style="color:var(--text-dim)">${s?.name||v.seriesId}</td>
-      <td>${v.volNumber}</td>
+      <td style="color:var(--text-dim)">${escapeHtml(s?.name||v.seriesId)}</td>
+      <td>${escapeHtml(v.volNumber)}</td>
       <td>
-        <button class="btn ${v.read?'btn-success':'btn-danger'}" style="font-size:0.65rem;padding:0.2rem 0.6rem;min-width:70px" onclick="toggleRead('${v.id}',${v.read})">
+        <button class="btn ${v.read?'btn-success':'btn-danger'}" style="font-size:0.65rem;padding:0.2rem 0.6rem;min-width:70px" data-action="toggle-read" data-id="${escapeAttr(v.id)}">
           ${v.read?'✓ Tak':'✗ Nie'}
         </button>
       </td>
-      <td>${v.width||'–'}</td>
-      <td style="color:var(--text-dim);font-size:0.72rem;max-width:120px;overflow:hidden;text-overflow:ellipsis">${v.coverUrl?'<a href="'+v.coverUrl+'" target="_blank" style="color:var(--gold)">Podgląd</a>':'–'}</td>
+      <td>${escapeHtml(v.width||'–')}</td>
+      <td style="color:var(--text-dim);font-size:0.72rem;max-width:120px;overflow:hidden;text-overflow:ellipsis">${coverUrl?'<a href="'+escapeAttr(coverUrl)+'" target="_blank" style="color:var(--gold)">Podgląd</a>':'–'}</td>
       <td style="display:flex;gap:0.4rem">
-        <button class="btn" style="font-size:0.65rem;padding:0.2rem 0.6rem" onclick="editVolume('${v.id}')">Edytuj</button>
-        <button class="btn btn-danger" style="font-size:0.65rem;padding:0.2rem 0.6rem" onclick="deleteVolume('${v.id}','${s?.name||''}',${v.volNumber})">Usuń</button>
+        <button class="btn" style="font-size:0.65rem;padding:0.2rem 0.6rem" data-action="edit-volume" data-id="${escapeAttr(v.id)}">Edytuj</button>
+        <button class="btn btn-danger" style="font-size:0.65rem;padding:0.2rem 0.6rem" data-action="delete-volume" data-id="${escapeAttr(v.id)}">Usuń</button>
       </td>
     </tr>`;
   }).join('');
 };
+
+// ---- ROW ACTIONS ----
+// Buttons carry only data-action and data-id. Everything else is looked up in memory,
+// so no database value ends up inside an inline handler.
+const rowActions = {
+  'edit-series': editSeries,
+  'delete-series': deleteSeries,
+  'toggle-read': toggleRead,
+  'edit-volume': editVolume,
+  'delete-volume': deleteVolume,
+};
+
+['series-tbody','volumes-tbody'].forEach(id => {
+  document.getElementById(id).addEventListener('click', e => {
+    const btn = e.target.closest('button[data-action]');
+    if(btn) rowActions[btn.dataset.action](btn.dataset.id);
+  });
+});
 
 // ---- ADD SERIES ----
 window.addSeries = async () => {
@@ -578,39 +599,49 @@ window.addSingleVolume = async () => {
 };
 
 // ---- TOGGLE READ ----
-window.toggleRead = async (id, current) => {
+async function toggleRead(id) {
+  const clicked = allVolumes.find(v=>v.id===id);
+  if(!clicked) return;
+  const read = !clicked.read;
   try {
-    await updateDoc(doc(db,'volumes',id), {read:!current});
-    const v = allVolumes.find(v=>v.id===id);
-    if(v) v.read=!current;
+    await updateDoc(doc(db,'volumes',id), {read});
+    const v = allVolumes.find(v=>v.id===id); // the list may have been reloaded meanwhile
+    if(v) v.read = read;
     renderVolumesTable();
     showStatus('Zaktualizowano status czytania.');
   } catch(e) { showStatus('Błąd: '+e.message, false); }
-};
+}
 
 // ---- DELETE ----
-window.deleteSeries = async (id, name) => {
+async function deleteSeries(id) {
+  const s = allSeries.find(x=>x.id===id);
+  if(!s) return;
+  const name = s.name;
   if(!confirm(`Usunąć serię "${name}"? Tomy tej serii zostaną osierocone.`)) return;
   try {
     await deleteDoc(doc(db,'series',id));
     showStatus(`Usunięto serię "${name}".`);
     await loadSeries();
   } catch(e) { showStatus('Błąd: '+e.message, false); }
-};
+}
 
-window.deleteVolume = async (id, seriesName, num) => {
+async function deleteVolume(id) {
+  const v = allVolumes.find(x=>x.id===id);
+  if(!v) return;
+  const num = v.volNumber;
+  const seriesName = allSeries.find(x=>x.id===v.seriesId)?.name || '';
   if(!confirm(`Usunąć tom ${num} serii "${seriesName}"?`)) return;
   try {
     await deleteDoc(doc(db,'volumes',id));
     showStatus(`Usunięto tom ${num}.`);
     await loadVolumes();
   } catch(e) { showStatus('Błąd: '+e.message, false); }
-};
+}
 
 // ---- EDIT SERIES ----
 let editingSeriesId = null;
 
-window.editSeries = (id) => {
+function editSeries(id) {
   const s = allSeries.find(x=>x.id===id);
   if(!s) return;
   editingSeriesId = id;
@@ -623,7 +654,7 @@ window.editSeries = (id) => {
   document.getElementById('es-textcolor').value = s.spineTextColor || '#c8f0d8';
   document.getElementById('es-msg').textContent = '';
   document.getElementById('edit-series-modal').classList.add('active');
-};
+}
 
 window.closeEditSeries = () => {
   document.getElementById('edit-series-modal').classList.remove('active');
@@ -653,7 +684,7 @@ window.saveEditSeries = async () => {
 // ---- EDIT VOLUME ----
 let editingVolumeId = null;
 
-window.editVolume = (id) => {
+function editVolume(id) {
   const v = allVolumes.find(x=>x.id===id);
   if(!v) return;
   editingVolumeId = id;
@@ -663,28 +694,20 @@ window.editVolume = (id) => {
   document.getElementById('ev-read').value = v.read ? 'true' : 'false';
   document.getElementById('ev-note').value = v.note || '';
   document.getElementById('ev-msg').textContent = '';
-  // Pokaż podgląd okładki jeśli jest
-  const preview = document.getElementById('ev-cover-preview');
-  const img = document.getElementById('ev-cover-img');
-  if(v.coverUrl) {
-    img.src = v.coverUrl;
-    preview.style.display = 'block';
-  } else {
-    preview.style.display = 'none';
-  }
+  showCoverPreview(v.coverUrl);
   document.getElementById('edit-volume-modal').classList.add('active');
-};
+}
 
-// Live preview okładki
-document.getElementById('ev-cover').addEventListener('input', function() {
+// Podgląd okładki, tylko dla dozwolonych adresów
+function showCoverPreview(value) {
   const preview = document.getElementById('ev-cover-preview');
-  const img = document.getElementById('ev-cover-img');
-  if(this.value) {
-    img.src = this.value;
-    preview.style.display = 'block';
-  } else {
-    preview.style.display = 'none';
-  }
+  const url = safeCoverUrl(value);
+  if(url) document.getElementById('ev-cover-img').src = url;
+  preview.style.display = url ? 'block' : 'none';
+}
+
+document.getElementById('ev-cover').addEventListener('input', function() {
+  showCoverPreview(this.value);
 });
 
 window.closeEditVolume = () => {
