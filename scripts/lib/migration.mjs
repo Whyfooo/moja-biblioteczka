@@ -1,0 +1,74 @@
+// Pure logic for scripts/migrate-v2.mjs. Documents have the backup shape: { id, data }.
+import { HALF_VOLUMES, SCHEMA_VERSION, seriesToV2, volumeToV2 } from '../../js/schema.js';
+import { diffWithBackup } from './diff.mjs';
+
+const V2_VOLUME_FIELDS = ['spineMm', 'heightMm', 'widthMm', 'pages', 'isbn', 'sources'];
+const V2_SERIES_FIELDS = ['heightMm', 'widthMm', 'sources'];
+const isVolumeNumber = value => Number.isFinite(value) && value >= 0 && Number.isInteger(value * 2);
+
+/** Reasons why a document cannot be migrated safely, or why a v2 document is not complete. */
+function documentProblems(collection, { id, data }) {
+  const v2Fields = collection === 'volumes' ? V2_VOLUME_FIELDS : V2_SERIES_FIELDS;
+  const problems = [];
+  if (Object.hasOwn(data, 'schemaVersion') && data.schemaVersion !== SCHEMA_VERSION) {
+    return [`nieznana wersja schematu: ${JSON.stringify(data.schemaVersion)}`];
+  }
+  if (data.schemaVersion === SCHEMA_VERSION) {
+    const missing = v2Fields.filter(field => !Object.hasOwn(data, field));
+    if (missing.length) problems.push(`dokument v2 bez pól: ${missing.join(', ')}`);
+    if (collection === 'volumes' && Object.hasOwn(data, 'width')) {
+      problems.push('dokument v2 ma stare pole width (zapis ze starej karty?). Sprawdź numer i grubość, i zapisz tom w panelu');
+    }
+  } else {
+    const early = v2Fields.filter(field => Object.hasOwn(data, field));
+    if (early.length) problems.push(`dokument v1 ma już pola v2: ${early.join(', ')}`);
+    if (collection === 'volumes' && !(Number.isFinite(data.width) && data.width > 0)) {
+      problems.push(`zła grubość width: ${JSON.stringify(data.width)}`);
+    }
+    const half = Object.hasOwn(HALF_VOLUMES, id) ? HALF_VOLUMES[id] : null;
+    if (collection === 'volumes' && half && data.volNumber !== half.from && data.volNumber !== half.to) {
+      problems.push(`tom z listy połówek ma numer ${data.volNumber}, a nie ${half.from}`);
+    }
+  }
+  if (collection === 'volumes' && !isVolumeNumber(data.volNumber)) {
+    problems.push(`zły numer tomu: ${JSON.stringify(data.volNumber)}`);
+  }
+  return problems;
+}
+
+/**
+ * Plans the migration of { series, volumes }. Returns:
+ *   target: the expected state afterwards,
+ *   changes: updates leading to it, in the format of diffWithBackup,
+ *   skipped: how many documents are v2 already,
+ *   problems: texts; with any of them nothing may be written.
+ */
+export function planMigration(state) {
+  const all = [...state.series, ...state.volumes];
+  const target = {
+    series: state.series.map(({ id, data }) => ({ id, data: seriesToV2(data) })),
+    volumes: state.volumes.map(({ id, data }) => ({ id, data: volumeToV2(id, data) })),
+  };
+  return {
+    target,
+    changes: diffWithBackup(state, target),
+    skipped: all.filter(d => d.data.schemaVersion === SCHEMA_VERSION).length,
+    problems: ['series', 'volumes'].flatMap(collection => state[collection]
+      .flatMap(d => documentProblems(collection, d).map(text => `${collection}/${d.id}: ${text}`))),
+  };
+}
+
+/** Control totals for v1, v2 and mixed states. Only the sum of volume numbers may change, by the listed half volumes. */
+export function totals({ series, volumes }) {
+  const data = volumes.map(v => v.data);
+  const sum = values => Math.round(values.reduce((a, b) => a + b, 0) * 10) / 10;
+  return {
+    'serie': series.length,
+    'tomy': volumes.length,
+    'suma grubości (mm)': sum(data.map(v => v.spineMm ?? v.width ?? 0)),
+    'suma numerów': sum(data.map(v => v.volNumber)),
+    'przeczytane': data.filter(v => v.read).length,
+    'z okładką': data.filter(v => v.coverUrl).length,
+    'z polem note': data.filter(v => Object.hasOwn(v, 'note')).length,
+  };
+}
