@@ -13,16 +13,21 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
 | Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione lokalnie 15.12.2026, **bez pusha**. Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
-| Naprawa błędów B1–B7, model danych v2, migracja numeracji | do zrobienia |
+| Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | skrypt gotowy, **nic jeszcze nie przywrócono**, czeka na zatwierdzenie różnic |
+| Etap 1b: poprawki po teście (lista niżej) | zatwierdzone 15.12.2026, do zrobienia w osobnej sesji |
+| Naprawa pozostałych błędów B1–B7, model danych v2, migracja numeracji | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (26 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (33 testy `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
   **Ścieżka `--apply` nie była jeszcze uruchamiana** (testy obejmują tylko logikę wyboru i kontrolę kopii).
+- Porównanie bazy z kopią: `node scripts/restore-diff.mjs --backup <plik>` (domyślnie dry-run). `--save-plan <plik>` zapisuje plan,
+  w którym nic nie jest zatwierdzone. `--plan <plik> --apply` wykonuje tylko wpisy z `"approved": true`, jednym zapisem i z tymi samymi ID.
+  Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. **`--apply` nie było jeszcze uruchamiane.**
 - Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
@@ -142,9 +147,21 @@ jedyna różnica to naprawione „Usuń” przy „Destroy All Humans”. **Żad
   albo poprzednio wybraną. Najpewniej tak trafił do „Mushoku Tensei: Jobless Reincarnation” drugi tom 1 (14 mm).
   Pojedyncze dodawanie nie sprawdza powtórzeń.
 - **Kolejność 999** przy pustym polu i **seria upuszczona na początek ląduje na końcu** (B2): stare zachowanie.
-- **Stan bazy po teście, do decyzji właściciela:** brak serii „Lord of the mysteries” (jej tom 1 jest sierotą) i tomu 2 „Ostatni Elf”,
+- **Stan bazy po teście** (usunięcia były celowe, właściciel chce wrócić do stanu sprzed testu): brak serii „Lord of the mysteries” (jej tom 1 jest sierotą) i tomu 2 „Ostatni Elf”,
   65 sierot po „TEST”, powtórzony tom 1 „Mushoku Tensei”, „Classroom Of The Elite” na końcu regału 2.
   Stan sprzed testu: `backups/backup-2026-12-15-przed-testem.json` (tylko lokalnie).
+
+## Etap 1b: poprawki po teście (zatwierdzone przez właściciela 15.12.2026)
+
+Do zrobienia w osobnej sesji. Nie są regresją, te błędy są też na żywej stronie.
+
+1. **Dodawanie zbiorcze:** przed zapisem pytanie z podsumowaniem („Dodać 65 tomów (1–53) do serii X?”), pomijanie powtórzeń także
+   w obrębie jednego wpisu, odrzucanie niezrozumiałych linii (dziś `1 - 2` dodaje po cichu tylko tom 1), blokada przycisku podczas zapisu.
+2. **Formularze tomów:** po dodaniu serii oba wybierają ją automatycznie. Pojedyncze dodawanie ostrzega o powtórzonym numerze.
+   Przeglądarka nie przywraca starych wartości po odświeżeniu.
+3. **Usuwanie serii (B5):** blokada, gdy seria ma tomy (decyzja: blokada, nie usuwanie kaskadowe).
+4. **Przeciąganie (B2):** poprawna pozycja przy upuszczeniu na początku regału.
+5. **Kolejność:** puste pole oznacza „na końcu”, bez pokazywania 999.
 
 ## Propozycje
 
@@ -194,4 +211,6 @@ jedyna różnica to naprawione „Usuń” przy „Destroy All Humans”. **Żad
 | `596478e` | 15.12.2026 | XSS: `admin.html`, obsługa kliknięć przez `data-action` |
 | `0c82b9f` | 15.12.2026 | XSS: `stats.html`, strażnik na pliki HTML |
 | `3eae806` | 15.12.2026 | Dokumenty po etapie 1 |
-| (ten commit) | 15.12.2026 | `scripts/cleanup-orphans.mjs` z testami, diagnoza w HANDOFF |
+| `046cda8` | 15.12.2026 | `scripts/cleanup-orphans.mjs` z testami, diagnoza w HANDOFF |
+| `741e787` | 15.12.2026 | Kopie z godziną w nazwie, bez nadpisywania; wspólne pomocniki skryptów |
+| (ten commit) | 15.12.2026 | `scripts/restore-diff.mjs` z testami, etap 1b w HANDOFF |
