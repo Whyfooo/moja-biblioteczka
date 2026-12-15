@@ -648,8 +648,14 @@ async function deleteSeries(id) {
   const s = allSeries.find(x=>x.id===id);
   if(!s) return;
   const name = s.name;
-  if(!confirm(`Usunąć serię "${name}"? Tomy tej serii zostaną osierocone.`)) return;
   try {
+    // Fresh read: volumes in memory may be missing or out of date, and deleting would orphan them.
+    const count = (await fetchSeriesVolumes(id)).length;
+    if(count) {
+      alert(`Nie można usunąć serii „${name}”: ma ${count} ${volumesWord(count)}. Najpierw usuń tomy.`);
+      return;
+    }
+    if(!confirm(`Usunąć serię „${name}”? Nie ma żadnych tomów.`)) return;
     await deleteDoc(doc(db,'series',id));
     showStatus(`Usunięto serię "${name}".`);
     await loadSeries();
