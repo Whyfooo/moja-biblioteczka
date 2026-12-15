@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Skrypty narzędziowe (nie są potrzebne do działania strony na GitHub Pages).",
   "scripts": {
-    "backup": "node scripts/backup.mjs"
+    "backup": "node scripts/backup.mjs",
+    "test": "node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
     "firebase": "10.12.0"
