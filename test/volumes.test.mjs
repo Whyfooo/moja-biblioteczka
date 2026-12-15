@@ -21,6 +21,13 @@ test('parseBulkVolumes: number and width', () => {
   assert.deepEqual(parseBulkVolumes('1 12\n2', 9).entries, [{ num: 1, width: 12 }, { num: 2, width: 9 }]);
 });
 
+test('parseBulkVolumes: half volumes and fractional thickness', () => {
+  assert.deepEqual(parseBulkVolumes('7\n6.5 12.5\n6\n10.5\n8 9,5', null).entries, [
+    { num: 6, width: null }, { num: 6.5, width: 12.5 }, { num: 7, width: null }, { num: 8, width: 9.5 }, { num: 10.5, width: null },
+  ]);
+  assert.match(parseBulkVolumes('6,5', 9).errors[0], /z kropką/);
+});
+
 test('parseBulkVolumes: repeated numbers are merged, the entry from the failed test gives 53 volumes', () => {
   assert.equal(nums('1-13\n2-53').length, 53);
 });
@@ -32,7 +39,7 @@ test('parseBulkVolumes: explicit width wins over the default in any order', () =
 });
 
 test('parseBulkVolumes: bad lines are reported', () => {
-  for (const raw of ['13-1', '6.5', '6,5', '1-13 9', '1 - 2 9', 'abc', '-3', '1-', '1 2 3', '5 0', '5 100', '1-100000', '1, 2', '5 12\n5 13']) {
+  for (const raw of ['13-1', '6.3', '6,5', '6,5 12', '1-6.5', '6.5-8', '5 12.55', '5 1.2.3', '1-13 9', '1 - 2 9', 'abc', '-3', '1-', '1 2 3', '5 0', '5 100', '1-100000', '1, 2', '5 12\n5 13']) {
     assert.equal(parseBulkVolumes(raw, 9).errors.length, 1, raw);
   }
 });
@@ -49,6 +56,11 @@ test('parseBulkVolumes: at most 500 volumes in total', () => {
   assert.equal(parseBulkVolumes('1-501', 9).errors.length, 1);
 });
 
+test('splitExisting: 6.5 is a duplicate of 6.5, not of 65', () => {
+  assert.deepEqual(splitExisting([{ num: 6.5 }], [{ volNumber: 6.5 }]).skipped, [6.5]);
+  assert.deepEqual(splitExisting([{ num: 6.5 }], [{ volNumber: 65 }]).skipped, []);
+});
+
 test('splitExisting: separates new volumes from existing ones', () => {
   const { entries } = parseBulkVolumes('1-3', 9);
   const { toAdd, skipped } = splitExisting(entries, [{ volNumber: 2 }, { volNumber: 7 }]);
@@ -58,6 +70,7 @@ test('splitExisting: separates new volumes from existing ones', () => {
 
 test('formatVolumeNumbers', () => {
   assert.equal(formatVolumeNumbers([13, 1, 3, 4, 5, 4]), '1, 3–5, 13');
+  assert.equal(formatVolumeNumbers([7, 6.5, 5, 6, 8]), '5–6, 6.5, 7–8');
   assert.equal(formatVolumeNumbers([]), '');
 });
 
@@ -66,8 +79,10 @@ test('volumesWord: Polish plural', () => {
   for (const [count, word] of Object.entries(words)) assert.equal(volumesWord(Number(count)), word, count);
 });
 
-test('parseVolumeNumber: whole numbers only, nothing is cut off silently', () => {
+test('parseVolumeNumber: whole and half numbers, nothing is cut off silently', () => {
   assert.equal(parseVolumeNumber('0'), 0);
   assert.equal(parseVolumeNumber(' 71 '), 71);
-  for (const text of ['', '6.5', '6,5', '-1', '1e3', 'abc']) assert.equal(parseVolumeNumber(text), null, text);
+  assert.equal(parseVolumeNumber('6.5'), 6.5);
+  assert.equal(parseVolumeNumber(' 6,5 '), 6.5);
+  for (const text of ['', '6.3', '6.55', '6.', '-1', '1e3', 'abc']) assert.equal(parseVolumeNumber(text), null, text);
 });

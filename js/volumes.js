@@ -1,8 +1,8 @@
-// Volume input logic for the admin panel. No imports, DOM or network access, so Node can test it.
+// Volume input logic for the admin panel. No DOM or network access, so Node can test it.
+import { SPINE_HINT, parseSpineMm } from './inputs.js';
 
 /** One batch, so a bulk add is saved completely or not at all. */
 export const MAX_BULK_VOLUMES = 500;
-const MAX_WIDTH = 99;
 
 /** Polish plural: 1 tom, 2 tomy, 5 tomów. */
 export function volumesWord(count) {
@@ -11,9 +11,10 @@ export function volumesWord(count) {
   return ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? 'tomy' : 'tomów';
 }
 
-/** Text of a number field -> whole number (0 or more), or null. Half volumes: see parseBulkVolumes. */
+/** Text of a number field -> volume number: whole or half (6.5 or 6,5), 0 or more. Anything else gives null. */
 export function parseVolumeNumber(text) {
-  return /^\d{1,6}$/.test(text.trim()) ? Number(text) : null;
+  const value = text.trim();
+  return /^\d{1,6}([.,]5)?$/.test(value) ? Number(value.replace(',', '.')) : null;
 }
 
 /** [1, 3, 4, 5] -> "1, 3–5" */
@@ -29,10 +30,11 @@ export function formatVolumeNumbers(numbers) {
 }
 
 /**
- * Parses the bulk field. Accepted lines: "5", "1-13" (spaces around the dash allowed), "5 12" (number and width in mm).
- * Repeated numbers are merged and an explicit width beats the default one.
+ * Parses the bulk field. Accepted lines: "5", "6.5", "1-13" (whole numbers, spaces around the dash allowed),
+ * "5 12.5" (number and spine thickness in mm). A volume number takes only a dot, because "6,5" could mean volumes 6 and 5.
+ * Repeated numbers are merged and an explicit thickness beats the default one.
  * Returns { entries: [{ num, width }], errors: [text] }. With any error the caller must not save anything.
- * Half volumes (6.5) are rejected until the numbering migration, because the database stores them as 65.
+ * `width` is the spine thickness. The name stays until phase C, because a cached admin.html may still read it.
  */
 export function parseBulkVolumes(raw, defaultWidth) {
   const widths = new Map(); // num -> explicit width, or null for the default
@@ -52,14 +54,15 @@ export function parseBulkVolumes(raw, defaultWidth) {
       return;
     }
 
-    const single = line.match(/^(\d{1,6})(?:\s+(\d{1,6}))?$/);
+    if (/^\d+,5(\s|$)/.test(line)) return fail('numer tomu połówkowego zapisz z kropką, np. 6.5.');
+    const single = line.match(/^(\d{1,6}(?:\.5)?)(?:\s+([\d.,]+))?$/);
     if (!single) return fail('niezrozumiały zapis.');
     const num = Number(single[1]);
-    const width = single[2] === undefined ? null : Number(single[2]);
-    if (width !== null && (width < 1 || width > MAX_WIDTH)) return fail(`szerokość musi być od 1 do ${MAX_WIDTH} mm.`);
+    const width = parseSpineMm(single[2] ?? '');
+    if (width === undefined) return fail(`zła grubość grzbietu: ${SPINE_HINT}.`);
     const previous = widths.get(num) ?? null;
     if (width !== null && previous !== null && width !== previous) {
-      return fail(`tom ${num} ma już w tym wpisie inną szerokość (${previous} mm).`);
+      return fail(`tom ${num} ma już w tym wpisie inną grubość (${previous} mm).`);
     }
     widths.set(num, width ?? previous);
   });
