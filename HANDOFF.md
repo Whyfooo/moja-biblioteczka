@@ -11,6 +11,7 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: reguły i indeksy w repo | zrobione (tylko odzwierciedlenie konsoli, bez deployu) |
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
 | Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
+| Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
 | Naprawa XSS, błędów, model danych v2, migracja numeracji | do zrobienia |
 
 ## Jak uruchomić
@@ -96,6 +97,24 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 - `AUDIT.md` zostaje lokalnie (`.gitignore`), poza publicznym repo.
 - Wyjątki od szablonu CLAUDE.md (14.12.2026, decyzje właściciela): dane biblioteczki wolno czytać, bo to publiczny katalog. Skrypty zapisujące mają domyślnie `--dry-run`. Testy w `node:test` tylko dla nowej logiki bez UI. Zakaz `git push`. Wersja w `index.html` przy zmianach widocznych dla użytkownika. Nowy kod po angielsku. Lista dozwolonych usług sieciowych. Okładki w `covers/` zostają. Szczegóły w CLAUDE.md.
 
+## Decyzje: metadane po ISBN (właściciel, 15.12.2026)
+
+Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jeszcze wdrożone.
+
+- **Biblioteka Narodowa (BN):** przez Workera, bo nie wysyła nagłówków CORS. Nowy endpoint, wymaga tokena właściciela tak jak `/scan`.
+- **Open Library:** z przeglądarki, dla wydań zagranicznych.
+- **e-ISBN: pominięty.** Słabe pokrycie, brak liczby stron i wymiarów.
+- **Google Books: odrzucony.** Wymaga klucza, a regulamin zabrania trwałego zapisu danych.
+- **Strategia przy skanie:** model zwraca **wszystkie** ISBN-y widoczne na zdjęciu. Każdy z prawidłową sumą kontrolną jest
+  sprawdzany w BN i wybierany jest ten, którego rekord ma numer tomu. Dzisiejszy `/scan` zwraca jedno pole `isbn`,
+  więc przy integracji zmieni się jego odpowiedź.
+- **Przypadek testowy:** „Zerowa Maria i puste pudełko” 6 ma na okładce trzy numery: ISBN serii, ISBN tekstowy z błędem druku
+  (`9788365229933`, zła cyfra kontrolna) i poprawny ISBN pod kodem kreskowym (`9788365229939`). Ma wygrać ostatni.
+- **Wysokość z BN** jest w pełnych cm, prawdopodobnie zaokrąglona w górę. Traktować jako przybliżenie, nie pomiar.
+- **Haruhi „Dissociation”** to tom 9 cyklu. Właściciel poprawia to ręcznie w panelu.
+- **Otwarte:** pokrycie zagranicznych light novel w Open Library sprawdzono na 1 tomie, a w biblioteczce jest ich sporo.
+  Do sprawdzenia przy integracji.
+
 ## Znane problemy (szczegóły w `AUDIT.md`, sekcja 4)
 
 - **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) i `parseInt` w formularzach. Do naprawy w migracji, która będzie osobnym etapem (po kopii!).
@@ -130,4 +149,6 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 | `0f98e69` … `83b5576` | 2–9.06.2026 | 55 commitów „Add files via upload” z interfejsu GitHuba (całe pliki podmieniane) |
 | `3d512b2` | 14.12.2026 | Etap 0: skrypt kopii, reguły/indeksy w repo, CLAUDE/ARCHITECTURE/HANDOFF, `.gitignore` |
 | `3a206c8` | 14.12.2026 | Worker skanera okładek (`worker/`): `POST /scan`, testy, dokumentacja. Bez deployu |
-| (ten commit) | 15.12.2026 | Porządki po wdrożeniu Workera: HANDOFF, `workers_dev` i `preview_urls` w `wrangler.toml` |
+| `37e8334` | 15.12.2026 | Porządki po wdrożeniu Workera: HANDOFF, `workers_dev` i `preview_urls` w `wrangler.toml` |
+| `c8e9f45` | 15.12.2026 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) |
+| (ten commit) | 15.12.2026 | HANDOFF: decyzje o źródłach ISBN |
