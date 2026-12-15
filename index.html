@@ -283,6 +283,7 @@
 import { db, collection, getDocs, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
 import { docsToArray, safeColor, safeCoverUrl, spineWidth } from "./js/common.js";
+import { moveSeries } from "./js/shelves.js";
 
 const SHELF_W = 724;
 const CASES = 3;
@@ -296,7 +297,6 @@ let currentFilter = 'all';
 let popupCurrentVolId = null;
 let isAdmin = false;
 let dragSrcId = null;
-let dragSrcCase = null;
 let saveTimeout = null;
 
 // ---- AUTH ----
@@ -452,7 +452,8 @@ function renderAll() {
 
       // Drop zone na początku półki (tylko admin)
       if(isAdmin) {
-        shelf.appendChild(makeShelfDropZone(c, null, 'before-first'));
+        const first = shelves[r].chunks[0];
+        shelf.appendChild(makeShelfDropZone(first ? {caseIdx: c, before: first.sid} : {caseIdx: c}));
       }
 
       shelves[r].chunks.forEach(({sid, vols}) => {
@@ -489,7 +490,7 @@ function renderAll() {
         shelf.appendChild(block);
 
         if(isAdmin) {
-          shelf.appendChild(makeShelfDropZone(c, sid, 'after'));
+          shelf.appendChild(makeShelfDropZone({caseIdx: c, after: sid}));
         }
       });
 
@@ -508,28 +509,26 @@ function renderAll() {
 }
 
 // ---- DROP ZONES ----
-function makeShelfDropZone(caseIdx, afterSid, position) {
+// target: see moveSeries in js/shelves.js
+function makeShelfDropZone(target) {
   const dz = document.createElement('div');
   dz.className = 'drop-zone';
-  dz.dataset.dzCase = caseIdx;
-  dz.dataset.dzAfter = afterSid || '';
-  dz.dataset.dzPos = position;
   dz.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('active'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('active'));
-  dz.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('active'); performDrop(parseInt(dz.dataset.dzCase), dz.dataset.dzAfter||null, false); });
+  dz.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('active'); performDrop(target); });
   return dz;
 }
 
 // ---- DRAG & DROP ----
 function onDragStart(e) {
   dragSrcId = this.dataset.seriesId;
-  dragSrcCase = parseInt(this.dataset.seriesCase);
   this.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', dragSrcId);
 }
 
 function onDragEnd(e) {
+  dragSrcId = null;
   this.classList.remove('dragging');
   document.querySelectorAll('.series-block').forEach(b => b.classList.remove('drag-over-left','drag-over-right'));
   document.querySelectorAll('.drop-zone').forEach(dz => dz.classList.remove('active'));
@@ -556,41 +555,25 @@ function onDropOnSeries(e) {
   this.classList.remove('drag-over-left','drag-over-right');
   const rect = this.getBoundingClientRect();
   const insertAfter = e.clientX >= rect.left + rect.width/2;
-  performDrop(targetCase, insertAfter ? targetId : getPrevSiblingId(targetCase, targetId), false);
+  performDrop(insertAfter ? {caseIdx: targetCase, after: targetId} : {caseIdx: targetCase, before: targetId});
 }
 
 function onDropOnCase(e, caseIdx) {
-  // Upuść na pusty obszar regału — dorzuć na koniec
   if(e.target.closest('.series-block') || e.target.closest('.drop-zone')) return;
-  performDrop(caseIdx, null, true);
+  // Shelf margin and gaps between series: before the next series on that shelf. Empty space: end of the bookcase.
+  const blocks = [...(e.target.closest('.shelf')?.querySelectorAll('.series-block') ?? [])];
+  const next = blocks.find(b => {
+    const rect = b.getBoundingClientRect();
+    return e.clientX < rect.left + rect.width/2;
+  });
+  performDrop(next ? {caseIdx, before: next.dataset.seriesId} : {caseIdx});
 }
 
-function getPrevSiblingId(caseIdx, sid) {
-  const arr = orderByCases[caseIdx];
-  const idx = arr.indexOf(sid);
-  return idx > 0 ? arr[idx-1] : null;
-}
-
-function performDrop(targetCase, afterSid, toEnd) {
-  if(!dragSrcId) return;
-
-  // Usuń z obecnego regału
-  const srcArr = orderByCases[dragSrcCase];
-  const srcIdx = srcArr.indexOf(dragSrcId);
-  if(srcIdx === -1) return;
-  srcArr.splice(srcIdx, 1);
-
-  // Wstaw do docelowego regału
-  const tgtArr = orderByCases[targetCase];
-  if(toEnd || afterSid === null) {
-    tgtArr.push(dragSrcId);
-  } else {
-    const afterIdx = tgtArr.indexOf(afterSid);
-    tgtArr.splice(afterIdx+1, 0, dragSrcId);
-  }
-
+function performDrop(target) {
+  const moved = dragSrcId && moveSeries(orderByCases, dragSrcId, target);
   dragSrcId = null;
-  dragSrcCase = null;
+  if(!moved) return;
+  orderByCases = moved;
   renderAll();
   scheduleSave();
 }
