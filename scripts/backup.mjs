@@ -1,4 +1,5 @@
-// Kopia zapasowa kolekcji Firestore `series` i `volumes` do backups/backup-RRRR-MM-DD.json.
+// Kopia zapasowa kolekcji Firestore `series` i `volumes` do backups/backup-RRRR-MM-DD-GGMM.json
+// (czas lokalny). Istniejącego pliku nigdy nie nadpisuje: druga kopia z tej samej minuty dostaje końcówkę -2.
 //
 // Używa web SDK Firebase i publicznego odczytu z reguł, więc nie potrzebuje kluczy serwisowych.
 // Uruchomienie: npm install, a potem npm run backup (albo node scripts/backup.mjs).
@@ -15,15 +16,11 @@ import {
   getFirestore, collection, getDocs, getCountFromServer, terminate,
   Timestamp, GeoPoint, DocumentReference, Bytes,
 } from 'firebase/firestore';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdir, readFile } from 'node:fs/promises';
 import { firebaseConfig } from '../js/config.js';
+import { BACKUP_DIR, writeNewBackup } from './lib/backups.mjs';
 
 const COLLECTIONS = ['series', 'volumes'];
-
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const backupDir = join(root, 'backups');
 
 function encode(value) {
   if (typeof value === 'number' && !Number.isFinite(value)) {
@@ -48,18 +45,14 @@ function encode(value) {
   return value;
 }
 
-function localDate(d = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 async function main() {
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
 
+  const now = new Date();
   const backup = {
     projectId: firebaseConfig.projectId,
-    createdAt: new Date().toISOString(),
+    createdAt: now.toISOString(),
     counts: {},
     collections: {},
   };
@@ -77,9 +70,8 @@ async function main() {
     await terminate(db);
   }
 
-  await mkdir(backupDir, { recursive: true });
-  const file = join(backupDir, `backup-${localDate()}.json`);
-  await writeFile(file, JSON.stringify(backup, null, 2) + '\n', 'utf8');
+  await mkdir(BACKUP_DIR, { recursive: true });
+  const file = await writeNewBackup(BACKUP_DIR, now, JSON.stringify(backup, null, 2) + '\n');
 
   // Weryfikacja: czytamy plik z dysku i porównujemy z licznikiem z serwera.
   const saved = JSON.parse(await readFile(file, 'utf8'));

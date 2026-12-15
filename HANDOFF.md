@@ -19,7 +19,7 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
 - Testy: `npm test` (26 testów `node:test`, nie wymagają `npm install`).
-- Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD.json`. Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
+- Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
   **Ścieżka `--apply` nie była jeszcze uruchamiana** (testy obejmują tylko logikę wyboru i kontrolę kopii).

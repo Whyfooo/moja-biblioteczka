@@ -16,7 +16,7 @@
   (szczegóły w wyjątku 6 niżej).
 - **Zasady specyficzne dla projektu:**
   - **Żadnych zmian w danych Firestore bez świeżej kopii z `npm run backup`** (plik
-    `backups/backup-RRRR-MM-DD.json` z dzisiejszą datą, skrypt zakończony bez błędu). Dotyczy migracji,
+    `backups/backup-RRRR-MM-DD-GGMM.json` z dzisiejszą datą, skrypt zakończony bez błędu). Dotyczy migracji,
     skryptów naprawczych i ręcznych poprawek w konsoli.
   - Firestore to jedyna, produkcyjna baza. Nie ma środowiska testowego ani emulatora.
   - Niczego nie deployować do Firebase (`firestore.rules`, `firestore.indexes.json`) bez wyraźnej prośby.

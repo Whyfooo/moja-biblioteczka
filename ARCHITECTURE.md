@@ -15,7 +15,7 @@ Stan na 15.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/auth.js` | `auth` i funkcje logowania. Osobno, bo `stats.html` nie potrzebuje Auth. |
 | `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `orphans.test.mjs` i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
-| `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
+| `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |

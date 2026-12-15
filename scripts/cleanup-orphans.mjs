@@ -3,21 +3,14 @@
 //   node scripts/cleanup-orphans.mjs                          dry run (default), only reads
 //   node scripts/cleanup-orphans.mjs --apply                  deletes, after today's `npm run backup`
 //   node scripts/cleanup-orphans.mjs --apply --include-known  also deletes volumes of series known from backups
-//
-// --apply asks for the owner's e-mail and password in the terminal, because the rules allow only the owner
-// to write. They are never read from arguments and never stored.
-import { initializeApp } from 'firebase/app';
-import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getFirestore, collection, getDocsFromServer, doc, writeBatch, terminate } from 'firebase/firestore';
-import { readdir, readFile } from 'node:fs/promises';
-import { createInterface } from 'node:readline/promises';
-import { Writable } from 'node:stream';
+// --apply asks for the owner's e-mail and password in the terminal.
+import { doc, writeBatch, terminate } from 'firebase/firestore';
 import { parseArgs } from 'node:util';
-import { firebaseConfig } from '../js/config.js';
+import { newestFromToday, readBackups } from './lib/backups.mjs';
+import { ask, asOwner, db, readCollection } from './lib/firestore.mjs';
 import { deletionProblems, findOrphans, formatNumbers, selectForDeletion } from './lib/orphans.mjs';
 
 const BATCH_LIMIT = 500;
-const backupDir = new URL('../backups/', import.meta.url);
 
 const { values: options } = parseArgs({
   options: {
@@ -27,40 +20,6 @@ const { values: options } = parseArgs({
   },
 });
 if (options.apply && options['dry-run']) throw new Error('Podaj --dry-run albo --apply, nie oba.');
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-
-async function readCollection(name) {
-  const snapshot = await getDocsFromServer(collection(db, name));
-  return snapshot.docs.map(d => ({ id: d.id, data: d.data() }));
-}
-
-async function readBackups() {
-  const files = (await readdir(backupDir).catch(() => [])).filter(f => /^backup-.*\.json$/.test(f)).sort();
-  return Promise.all(files.map(async file => ({
-    file, ...JSON.parse(await readFile(new URL(file, backupDir), 'utf8')),
-  })));
-}
-
-async function ask(question, { hidden = false } = {}) {
-  let muted = false;
-  const output = new Writable({
-    write(chunk, encoding, done) {
-      if (!muted) process.stdout.write(chunk, encoding);
-      done();
-    },
-  });
-  const terminal = createInterface({ input: process.stdin, output, terminal: true });
-  const answer = terminal.question(question);
-  muted = hidden;
-  try {
-    return (await answer).trim();
-  } finally {
-    terminal.close();
-    if (hidden) process.stdout.write('\n');
-  }
-}
 
 async function deleteVolumes(volumes) {
   for (let i = 0; i < volumes.length; i += BATCH_LIMIT) {
@@ -90,23 +49,16 @@ async function main() {
   console.log(`\nDo usunięcia: ${toDelete.length}.`);
   if (!options.apply || toDelete.length === 0) return;
 
-  const now = new Date();
-  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-  const problems = deletionProblems({ series, toDelete, backup: backups.find(b => b.file === `backup-${today}.json`) });
+  const problems = deletionProblems({ series, toDelete, backup: newestFromToday(backups) });
   if (!process.stdin.isTTY) problems.push('--apply działa tylko w interaktywnym terminalu.');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  if (await ask(`Wpisz ${toDelete.length}, żeby potwierdzić usunięcie: `) !== String(toDelete.length)) {
+  const answer = await ask(`Wpisz ${toDelete.length}, żeby potwierdzić usunięcie: `);
+  if (answer.trim() !== String(toDelete.length)) {
     console.log('Przerwano, nic nie usunięto.');
     return;
   }
-  const auth = getAuth(app);
-  await signInWithEmailAndPassword(auth, await ask('E-mail: '), await ask('Hasło (nie będzie widoczne): ', { hidden: true }));
-  try {
-    await deleteVolumes(toDelete);
-  } finally {
-    await signOut(auth);
-  }
+  await asOwner(() => deleteVolumes(toDelete));
 
   const left = new Set((await readCollection('volumes')).map(v => v.id));
   const remaining = toDelete.filter(v => left.has(v.id)).length;
