@@ -11,6 +11,11 @@ export function volumesWord(count) {
   return ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? 'tomy' : 'tomów';
 }
 
+/** Text of a number field -> whole number (0 or more), or null. Half volumes: see parseBulkVolumes. */
+export function parseVolumeNumber(text) {
+  return /^\d{1,6}$/.test(text.trim()) ? Number(text) : null;
+}
+
 /** [1, 3, 4, 5] -> "1, 3–5" */
 export function formatVolumeNumbers(numbers) {
   const sorted = [...new Set(numbers)].sort((a, b) => a - b);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatVolumeNumbers, parseBulkVolumes, splitExisting, volumesWord } from '../js/volumes.js';
+import { formatVolumeNumbers, parseBulkVolumes, parseVolumeNumber, splitExisting, volumesWord } from '../js/volumes.js';
 
 const nums = raw => {
   const { entries, errors } = parseBulkVolumes(raw, 9);
@@ -64,4 +64,10 @@ test('formatVolumeNumbers', () => {
 test('volumesWord: Polish plural', () => {
   const words = { 1: 'tom', 2: 'tomy', 4: 'tomy', 5: 'tomów', 12: 'tomów', 14: 'tomów', 21: 'tomów', 22: 'tomy', 112: 'tomów' };
   for (const [count, word] of Object.entries(words)) assert.equal(volumesWord(Number(count)), word, count);
+});
+
+test('parseVolumeNumber: whole numbers only, nothing is cut off silently', () => {
+  assert.equal(parseVolumeNumber('0'), 0);
+  assert.equal(parseVolumeNumber(' 71 '), 71);
+  for (const text of ['', '6.5', '6,5', '-1', '1e3', 'abc']) assert.equal(parseVolumeNumber(text), null, text);
 });

@@ -272,15 +272,15 @@
     <div class="form-grid">
       <div class="form-group">
         <label>Pełna nazwa</label>
-        <input type="text" id="ns-name" placeholder="np. Frieren: Beyond Journey's End">
+        <input type="text" id="ns-name" autocomplete="off" placeholder="np. Frieren: Beyond Journey's End">
       </div>
       <div class="form-group">
         <label>Skrócona nazwa (grzbiet)</label>
-        <input type="text" id="ns-short" placeholder="np. Frieren">
+        <input type="text" id="ns-short" autocomplete="off" placeholder="np. Frieren">
       </div>
       <div class="form-group">
         <label>Typ</label>
-        <select id="ns-type">
+        <select id="ns-type" autocomplete="off">
           <option value="manga">Manga</option>
           <option value="light novel">Light novel</option>
           <option value="manhwa">Manhwa</option>
@@ -289,30 +289,30 @@
       </div>
       <div class="form-group">
         <label>Język</label>
-        <select id="ns-lang">
+        <select id="ns-lang" autocomplete="off">
           <option value="PL">PL</option>
           <option value="EN">EN</option>
         </select>
       </div>
       <div class="form-group">
         <label>Wydawnictwo</label>
-        <input type="text" id="ns-pub" placeholder="np. Waneko">
+        <input type="text" id="ns-pub" autocomplete="off" placeholder="np. Waneko">
       </div>
       <div class="form-group">
         <label>Kolejność na półce</label>
-        <input type="number" id="ns-order" placeholder="np. 10" min="0">
+        <input type="number" id="ns-order" autocomplete="off" placeholder="np. 10" min="0">
       </div>
       <div class="form-group">
         <label>Kolor grzbietu</label>
-        <input type="color" id="ns-color" value="#4a7a5a">
+        <input type="color" id="ns-color" autocomplete="off" value="#4a7a5a">
       </div>
       <div class="form-group">
         <label>Kolor tekstu grzbietu</label>
-        <input type="color" id="ns-textcolor" value="#c8f0d8">
+        <input type="color" id="ns-textcolor" autocomplete="off" value="#c8f0d8">
       </div>
     </div>
     <div class="form-actions">
-      <button class="btn btn-success" onclick="addSeries()">Dodaj serię</button>
+      <button class="btn btn-success" id="ns-submit" onclick="addSeries()">Dodaj serię</button>
       <span class="form-msg" id="ns-msg"></span>
     </div>
   </div>
@@ -327,10 +327,10 @@
     <div class="form-grid cols-1" style="max-width:400px;margin-bottom:1rem">
       <div class="form-group">
         <label>Seria</label>
-        <select id="av-series"></select>
+        <select id="av-series" autocomplete="off"></select>
       </div>
     </div>
-    <textarea id="av-vols" placeholder="1-13&#10;lub&#10;1 9&#10;2 9&#10;3 10"></textarea>
+    <textarea id="av-vols" autocomplete="off" placeholder="1-13&#10;lub&#10;1 9&#10;2 9&#10;3 10"></textarea>
     <div class="form-actions">
       <button class="btn btn-success" id="av-submit" onclick="bulkAddVolumes()">Dodaj tomy</button>
       <span class="form-msg" id="av-msg"></span>
@@ -341,30 +341,30 @@
     <div class="form-grid">
       <div class="form-group">
         <label>Seria</label>
-        <select id="sv-series"></select>
+        <select id="sv-series" autocomplete="off"></select>
       </div>
       <div class="form-group">
         <label>Numer tomu</label>
-        <input type="number" id="sv-num" min="1" placeholder="1">
+        <input type="number" id="sv-num" autocomplete="off" min="0" placeholder="1">
       </div>
       <div class="form-group">
         <label>Szerokość grzbietu (mm)</label>
-        <input type="number" id="sv-width" min="5" max="40" placeholder="9">
+        <input type="number" id="sv-width" autocomplete="off" min="5" max="40" placeholder="9">
       </div>
       <div class="form-group">
         <label>URL okładki (opcjonalnie)</label>
-        <input type="url" id="sv-cover" placeholder="https://...">
+        <input type="url" id="sv-cover" autocomplete="off" placeholder="https://...">
       </div>
       <div class="form-group">
         <label>Przeczytane?</label>
-        <select id="sv-read">
+        <select id="sv-read" autocomplete="off">
           <option value="false">Nie</option>
           <option value="true">Tak</option>
         </select>
       </div>
     </div>
     <div class="form-actions">
-      <button class="btn btn-success" onclick="addSingleVolume()">Dodaj tom</button>
+      <button class="btn btn-success" id="sv-submit" onclick="addSingleVolume()">Dodaj tom</button>
       <span class="form-msg" id="sv-msg"></span>
     </div>
   </div>
@@ -380,7 +380,7 @@ import {
   DEFAULT_SPINE_WIDTH, defaultSpineWidth, docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl
 } from "./js/common.js";
 import { fetchSeriesVolumes } from "./js/serverdata.js";
-import { formatVolumeNumbers, parseBulkVolumes, splitExisting, volumesWord } from "./js/volumes.js";
+import { formatVolumeNumbers, parseBulkVolumes, parseVolumeNumber, splitExisting, volumesWord } from "./js/volumes.js";
 
 let allSeries = [];
 let allVolumes = [];
@@ -535,13 +535,13 @@ const rowActions = {
 });
 
 // ---- ADD SERIES ----
-window.addSeries = async () => {
-  const msg = document.getElementById('ns-msg');
+window.addSeries = () => withLockedButton('ns-submit', async () => {
   const name = document.getElementById('ns-name').value.trim();
   const shortName = document.getElementById('ns-short').value.trim();
-  if(!name) { msg.textContent='Podaj nazwę.'; msg.className='form-msg err'; return; }
+  if(!name) { showFormMsg('ns-msg', 'Podaj nazwę.', 'err'); return; }
+  let ref;
   try {
-    await addDoc(collection(db,'series'), {
+    ref = await addDoc(collection(db,'series'), {
       name, shortName: shortName||name,
       type: document.getElementById('ns-type').value,
       lang: document.getElementById('ns-lang').value,
@@ -550,12 +550,15 @@ window.addSeries = async () => {
       spineColor: document.getElementById('ns-color').value,
       spineTextColor: document.getElementById('ns-textcolor').value,
     });
-    msg.textContent='Dodano!'; msg.className='form-msg ok';
-    document.getElementById('ns-name').value='';
-    document.getElementById('ns-short').value='';
+  } catch(e) { showFormMsg('ns-msg', 'Błąd: '+e.message, 'err'); return; }
+  document.getElementById('ns-name').value='';
+  document.getElementById('ns-short').value='';
+  await reloadAfterSave('ns-msg', 'Dodano!', async () => {
     await loadSeries();
-  } catch(e) { msg.textContent='Błąd: '+e.message; msg.className='form-msg err'; }
-};
+    // Volumes are usually added right after the series, so both volume forms switch to it.
+    ['av-series','sv-series'].forEach(id => { document.getElementById(id).value = ref.id; });
+  });
+});
 
 // ---- BULK ADD VOLUMES ----
 window.bulkAddVolumes = () => withLockedButton('av-submit', async () => {
@@ -601,22 +604,30 @@ async function reloadAfterSave(msgId, text, reload) {
 }
 
 // ---- SINGLE VOLUME ----
-window.addSingleVolume = async () => {
-  const msg = document.getElementById('sv-msg');
+window.addSingleVolume = () => withLockedButton('sv-submit', async () => {
   const seriesId = document.getElementById('sv-series').value;
-  const num = parseInt(document.getElementById('sv-num').value);
-  if(!seriesId||!num) { msg.textContent='Wypełnij wymagane pola.'; msg.className='form-msg err'; return; }
+  const series = allSeries.find(s=>s.id===seriesId);
+  const num = parseVolumeNumber(document.getElementById('sv-num').value);
+  if(!series) { showFormMsg('sv-msg', 'Wybierz serię.', 'err'); return; }
+  if(num===null) { showFormMsg('sv-msg', 'Numer tomu musi być liczbą całkowitą (0 lub więcej).', 'err'); return; }
+  const volume = {
+    seriesId, volNumber:num,
+    width: parseInt(document.getElementById('sv-width').value)||DEFAULT_SPINE_WIDTH,
+    coverUrl: document.getElementById('sv-cover').value.trim(),
+    read: document.getElementById('sv-read').value==='true',
+  };
   try {
-    await addDoc(collection(db,'volumes'), {
-      seriesId, volNumber:num,
-      width: parseInt(document.getElementById('sv-width').value)||DEFAULT_SPINE_WIDTH,
-      coverUrl: document.getElementById('sv-cover').value.trim(),
-      read: document.getElementById('sv-read').value==='true',
-    });
-    msg.textContent='Dodano!'; msg.className='form-msg ok';
-    await loadVolumes();
-  } catch(e) { msg.textContent='Błąd: '+e.message; msg.className='form-msg err'; }
-};
+    showFormMsg('sv-msg', 'Sprawdzanie...');
+    const { skipped } = splitExisting([{num}], await fetchSeriesVolumes(seriesId));
+    if(skipped.length && !confirm(`Seria „${series.name}” ma już tom ${num}. Dodać mimo to?`)) {
+      showFormMsg('sv-msg', 'Anulowano, nic nie dodano.');
+      return;
+    }
+    showFormMsg('sv-msg', 'Zapisywanie...');
+    await addDoc(collection(db,'volumes'), volume);
+  } catch(e) { showFormMsg('sv-msg', 'Błąd, nic nie dodano: '+e.message, 'err'); return; }
+  await reloadAfterSave('sv-msg', `Dodano tom ${num} do serii „${series.name}”.`, loadVolumes);
+});
 
 // ---- TOGGLE READ ----
 async function toggleRead(id) {
