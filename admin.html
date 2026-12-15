@@ -260,7 +260,7 @@
     </div>
     <table class="data-table">
       <thead><tr>
-        <th>Seria</th><th>Tom</th><th>Przeczytane</th><th>Szerokość (mm)</th><th>Okładka</th><th>Akcje</th>
+        <th>Seria</th><th>Tom</th><th>Przeczytane</th><th>Grubość grzbietu (mm)</th><th>Okładka</th><th>Akcje</th>
       </tr></thead>
       <tbody id="volumes-tbody"><tr><td colspan="6" style="color:var(--text-faint);padding:1rem">Ładowanie...</td></tr></tbody>
     </table>
@@ -321,8 +321,8 @@
   <div class="tab-content" id="tab-add-volumes">
     <div class="section-title" style="margin-bottom:0.5rem">Dodaj tomy do serii</div>
     <div class="bulk-hint">
-      Wybierz serię, następnie wpisz numery tomów (jeden per linia lub zakres, np. <code>1-13</code>).<br>
-      Możesz też dodać szerokość grzbietu w mm po spacji: <code>1 9</code>, <code>2 10</code> itd.
+      Wybierz serię, następnie wpisz numery tomów (jeden per linia lub zakres, np. <code>1-13</code>). Tom połówkowy: <code>6.5</code>.<br>
+      Możesz też dodać grubość grzbietu w mm po spacji: <code>1 9</code>, <code>2 10.5</code> itd. Bez niej grubość zostaje nieznana.
     </div>
     <div class="form-grid cols-1" style="max-width:400px;margin-bottom:1rem">
       <div class="form-group">
@@ -330,7 +330,7 @@
         <select id="av-series" autocomplete="off"></select>
       </div>
     </div>
-    <textarea id="av-vols" autocomplete="off" placeholder="1-13&#10;lub&#10;1 9&#10;2 9&#10;3 10"></textarea>
+    <textarea id="av-vols" autocomplete="off" placeholder="1-13&#10;lub&#10;1 9&#10;2 9.5&#10;6.5 10"></textarea>
     <div class="form-actions">
       <button class="btn btn-success" id="av-submit" onclick="bulkAddVolumes()">Dodaj tomy</button>
       <span class="form-msg" id="av-msg"></span>
@@ -345,11 +345,11 @@
       </div>
       <div class="form-group">
         <label>Numer tomu</label>
-        <input type="number" id="sv-num" autocomplete="off" min="0" placeholder="1">
+        <input type="text" inputmode="decimal" id="sv-num" autocomplete="off" placeholder="np. 1 albo 6.5">
       </div>
       <div class="form-group">
-        <label>Szerokość grzbietu (mm)</label>
-        <input type="number" id="sv-width" autocomplete="off" min="5" max="40" placeholder="9">
+        <label>Grubość grzbietu (mm)</label>
+        <input type="text" inputmode="decimal" id="sv-spine" autocomplete="off" placeholder="puste = nieznana">
       </div>
       <div class="form-group">
         <label>URL okładki (opcjonalnie)</label>
@@ -376,9 +376,10 @@
 <script type="module">
 import { db, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
-import {
-  DEFAULT_SPINE_WIDTH, defaultSpineWidth, docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl
-} from "./js/common.js";
+import { docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl } from "./js/common.js";
+import { deleteField } from "./js/deletefield.js";
+import { FORMAT_HINT, SPINE_HINT, parseFormatMm, parseIsbn, parsePages, parseSpineMm } from "./js/inputs.js";
+import { newSeries, newVolume, seriesToV2, volumeToV2, withManualSources } from "./js/schema.js";
 import { fetchSeriesVolumes } from "./js/serverdata.js";
 import { parseOrder } from "./js/shelves.js";
 import { formatVolumeNumbers, parseBulkVolumes, parseVolumeNumber, splitExisting, volumesWord } from "./js/volumes.js";
@@ -411,6 +412,9 @@ async function withLockedButton(id, action) {
   try { await action(); }
   finally { btn.disabled = false; }
 }
+
+// Current volumes of a series from the server, with numbers comparable to the typed ones (v1 stores 6.5 as 65).
+const fetchVolumesV2 = async seriesId => (await fetchSeriesVolumes(seriesId)).map(v => volumeToV2(v.id, v));
 
 // ---- AUTH ----
 onAuthStateChanged(auth, user => {
@@ -448,7 +452,7 @@ window.switchTab = (name, el) => {
 // ---- LOAD SERIES ----
 window.loadSeries = async () => {
   const snap = await getDocs(query(collection(db,'series'), orderBy('order','asc')));
-  allSeries = docsToArray(snap);
+  allSeries = docsToArray(snap).map(seriesToV2); // reads v1 and v2
   renderSeriesTable();
   populateSeriesSelects();
 };
@@ -487,7 +491,7 @@ function populateSeriesSelects() {
 // ---- LOAD VOLUMES ----
 window.loadVolumes = async () => {
   const snap = await getDocs(query(collection(db,'volumes'), orderBy('seriesId'), orderBy('volNumber')));
-  allVolumes = docsToArray(snap);
+  allVolumes = docsToArray(snap).map(v => volumeToV2(v.id, v)); // reads v1 and v2
   renderVolumesTable();
 };
 
@@ -507,7 +511,7 @@ window.renderVolumesTable = () => {
           ${v.read?'✓ Tak':'✗ Nie'}
         </button>
       </td>
-      <td>${escapeHtml(v.width||'–')}</td>
+      <td>${escapeHtml(v.spineMm??'–')}</td>
       <td style="color:var(--text-dim);font-size:0.72rem;max-width:120px;overflow:hidden;text-overflow:ellipsis">${coverUrl?'<a href="'+escapeAttr(coverUrl)+'" target="_blank" style="color:var(--gold)">Podgląd</a>':'–'}</td>
       <td style="display:flex;gap:0.4rem">
         <button class="btn" style="font-size:0.65rem;padding:0.2rem 0.6rem" data-action="edit-volume" data-id="${escapeAttr(v.id)}">Edytuj</button>
@@ -544,7 +548,7 @@ window.addSeries = () => withLockedButton('ns-submit', async () => {
   if(order===null) { showFormMsg('ns-msg', 'Kolejność musi być liczbą całkowitą (0 lub więcej) albo pusta.', 'err'); return; }
   let ref;
   try {
-    ref = await addDoc(collection(db,'series'), {
+    ref = await addDoc(collection(db,'series'), newSeries({
       name, shortName: shortName||name,
       type: document.getElementById('ns-type').value,
       lang: document.getElementById('ns-lang').value,
@@ -552,7 +556,7 @@ window.addSeries = () => withLockedButton('ns-submit', async () => {
       order,
       spineColor: document.getElementById('ns-color').value,
       spineTextColor: document.getElementById('ns-textcolor').value,
-    });
+    }));
   } catch(e) { showFormMsg('ns-msg', 'Błąd: '+e.message, 'err'); return; }
   document.getElementById('ns-name').value='';
   document.getElementById('ns-short').value='';
@@ -571,13 +575,13 @@ window.bulkAddVolumes = () => withLockedButton('av-submit', async () => {
   const series = allSeries.find(s=>s.id===seriesId);
   if(!series||!raw.trim()) { showFormMsg('av-msg', 'Wybierz serię i wpisz tomy.', 'err'); return; }
 
-  const { entries, errors } = parseBulkVolumes(raw, defaultSpineWidth(series.type));
+  const { entries, errors } = parseBulkVolumes(raw, null) // no thickness given: unknown, not a default;
   if(errors.length) { showFormMsg('av-msg', ['Nic nie dodano.', ...errors].join('\n'), 'err'); return; }
 
   let added;
   try {
     showFormMsg('av-msg', 'Sprawdzanie...');
-    const { toAdd, skipped } = splitExisting(entries, await fetchSeriesVolumes(seriesId));
+    const { toAdd, skipped } = splitExisting(entries, await fetchVolumesV2(seriesId));
     if(!toAdd.length) { showFormMsg('av-msg', 'Nic nie dodano: seria ma już wszystkie te tomy.', 'err'); return; }
 
     const count = `${toAdd.length} ${volumesWord(toAdd.length)}`;
@@ -590,7 +594,7 @@ window.bulkAddVolumes = () => withLockedButton('av-submit', async () => {
     showFormMsg('av-msg', 'Zapisywanie...');
     const batch = writeBatch(db);
     toAdd.forEach(({num,width}) => {
-      batch.set(doc(collection(db,'volumes')), {seriesId, volNumber:num, width, read:false, coverUrl:''});
+      batch.set(doc(collection(db,'volumes')), newVolume({seriesId, volNumber:num, spineMm:width}));
     });
     await batch.commit();
     added = `Dodano ${count}${skipped.length?`, pominięto ${skipped.length} (już były w serii)`:''}.`;
@@ -612,16 +616,17 @@ window.addSingleVolume = () => withLockedButton('sv-submit', async () => {
   const series = allSeries.find(s=>s.id===seriesId);
   const num = parseVolumeNumber(document.getElementById('sv-num').value);
   if(!series) { showFormMsg('sv-msg', 'Wybierz serię.', 'err'); return; }
-  if(num===null) { showFormMsg('sv-msg', 'Numer tomu musi być liczbą całkowitą (0 lub więcej).', 'err'); return; }
-  const volume = {
-    seriesId, volNumber:num,
-    width: parseInt(document.getElementById('sv-width').value)||DEFAULT_SPINE_WIDTH,
+  if(num===null) { showFormMsg('sv-msg', 'Numer tomu musi być liczbą całkowitą lub połówkową, np. 6 albo 6.5.', 'err'); return; }
+  const spineMm = parseSpineMm(document.getElementById('sv-spine').value);
+  if(spineMm===undefined) { showFormMsg('sv-msg', `Zła grubość grzbietu: ${SPINE_HINT}.`, 'err'); return; }
+  const volume = newVolume({
+    seriesId, volNumber:num, spineMm,
     coverUrl: document.getElementById('sv-cover').value.trim(),
     read: document.getElementById('sv-read').value==='true',
-  };
+  });
   try {
     showFormMsg('sv-msg', 'Sprawdzanie...');
-    const { skipped } = splitExisting([{num}], await fetchSeriesVolumes(seriesId));
+    const { skipped } = splitExisting([{num}], await fetchVolumesV2(seriesId));
     if(skipped.length && !confirm(`Seria „${series.name}” ma już tom ${num}. Dodać mimo to?`)) {
       showFormMsg('sv-msg', 'Anulowano, nic nie dodano.');
       return;
@@ -690,6 +695,8 @@ function editSeries(id) {
   document.getElementById('es-type').value = s.type || 'manga';
   document.getElementById('es-lang').value = s.lang || 'PL';
   document.getElementById('es-pub').value = s.publisher || '';
+  document.getElementById('es-height').value = s.heightMm ?? '';
+  document.getElementById('es-cover-width').value = s.widthMm ?? '';
   document.getElementById('es-color').value = s.spineColor || '#4a7a5a';
   document.getElementById('es-textcolor').value = s.spineTextColor || '#c8f0d8';
   document.getElementById('es-msg').textContent = '';
@@ -703,9 +710,15 @@ window.closeEditSeries = () => {
 
 window.saveEditSeries = async () => {
   const msg = document.getElementById('es-msg');
-  if(!editingSeriesId) return;
+  const current = allSeries.find(x=>x.id===editingSeriesId);
+  if(!current) return;
+  const heightMm = parseFormatMm(document.getElementById('es-height').value);
+  const widthMm = parseFormatMm(document.getElementById('es-cover-width').value);
+  if(heightMm===undefined||widthMm===undefined) {
+    showFormMsg('es-msg', `${heightMm===undefined?'Zła wysokość':'Zła szerokość'}: ${FORMAT_HINT}.`, 'err'); return;
+  }
   try {
-    await updateDoc(doc(db,'series',editingSeriesId), {
+    await updateDoc(doc(db,'series',editingSeriesId), withManualSources(current, {
       name: document.getElementById('es-name').value.trim(),
       shortName: document.getElementById('es-short').value.trim(),
       type: document.getElementById('es-type').value,
@@ -713,7 +726,8 @@ window.saveEditSeries = async () => {
       publisher: document.getElementById('es-pub').value.trim(),
       spineColor: document.getElementById('es-color').value,
       spineTextColor: document.getElementById('es-textcolor').value,
-    });
+      heightMm, widthMm,
+    }));
     msg.textContent = 'Zapisano!'; msg.className = 'form-msg ok';
     showStatus('Zaktualizowano serię.');
     await loadSeries();
@@ -728,8 +742,16 @@ function editVolume(id) {
   const v = allVolumes.find(x=>x.id===id);
   if(!v) return;
   editingVolumeId = id;
-  document.getElementById('ev-num').value = v.volNumber || '';
-  document.getElementById('ev-width').value = v.width || '';
+  const s = allSeries.find(x=>x.id===v.seriesId);
+  const inherited = mm => mm ? `jak seria: ${mm}` : 'puste = jak seria';
+  document.getElementById('ev-num').value = v.volNumber ?? '';
+  document.getElementById('ev-spine').value = v.spineMm ?? '';
+  document.getElementById('ev-height').value = v.heightMm ?? '';
+  document.getElementById('ev-height').placeholder = inherited(s?.heightMm);
+  document.getElementById('ev-cover-width').value = v.widthMm ?? '';
+  document.getElementById('ev-cover-width').placeholder = inherited(s?.widthMm);
+  document.getElementById('ev-isbn').value = v.isbn ?? '';
+  document.getElementById('ev-pages').value = v.pages ?? '';
   document.getElementById('ev-cover').value = v.coverUrl || '';
   document.getElementById('ev-read').value = v.read ? 'true' : 'false';
   document.getElementById('ev-note').value = v.note || '';
@@ -755,13 +777,40 @@ window.closeEditVolume = () => {
   editingVolumeId = null;
 };
 
+// Reads the validated fields. An error message is returned instead of throwing, so nothing is saved half-checked.
+function readVolumeForm() {
+  const text = id => document.getElementById(id).value;
+  const values = {
+    volNumber: parseVolumeNumber(text('ev-num')) ?? undefined,
+    spineMm: parseSpineMm(text('ev-spine')),
+    heightMm: parseFormatMm(text('ev-height')),
+    widthMm: parseFormatMm(text('ev-cover-width')),
+    isbn: parseIsbn(text('ev-isbn')),
+    pages: parsePages(text('ev-pages')),
+  };
+  const errors = {
+    volNumber: 'Numer tomu musi być liczbą całkowitą lub połówkową, np. 6 albo 6.5.',
+    spineMm: `Zła grubość grzbietu: ${SPINE_HINT}.`,
+    heightMm: `Zła wysokość: ${FORMAT_HINT}.`,
+    widthMm: `Zła szerokość okładki: ${FORMAT_HINT}.`,
+    isbn: 'Zły ISBN: potrzebne 13 lub 10 cyfr z poprawną cyfrą kontrolną.',
+    pages: 'Liczba stron musi być liczbą całkowitą od 1 do 9999.',
+  };
+  const bad = Object.keys(values).find(field => values[field]===undefined);
+  return bad ? { error: errors[bad] } : { values };
+}
+
 window.saveEditVolume = async () => {
   const msg = document.getElementById('ev-msg');
-  if(!editingVolumeId) return;
+  const current = allVolumes.find(x=>x.id===editingVolumeId);
+  if(!current) return;
+  const { values, error } = readVolumeForm();
+  if(error) { showFormMsg('ev-msg', error, 'err'); return; }
   try {
+    // Always all v2 fields and no v1 width: schemaVersion 2 on an incomplete document would hide it from the migration.
     await updateDoc(doc(db,'volumes',editingVolumeId), {
-      volNumber: parseInt(document.getElementById('ev-num').value),
-      width: parseInt(document.getElementById('ev-width').value) || DEFAULT_SPINE_WIDTH,
+      ...withManualSources(current, values),
+      width: deleteField(),
       coverUrl: document.getElementById('ev-cover').value.trim(),
       read: document.getElementById('ev-read').value === 'true',
       note: document.getElementById('ev-note').value.trim(),
@@ -803,9 +852,17 @@ window.saveEditVolume = async () => {
           <option value="EN">EN</option>
         </select>
       </div>
-      <div class="form-group">
+      <div class="form-group span2">
         <label>Wydawnictwo</label>
         <input type="text" id="es-pub">
+      </div>
+      <div class="form-group">
+        <label>Wysokość tomu (mm)</label>
+        <input type="text" inputmode="decimal" id="es-height" placeholder="puste = nieznana">
+      </div>
+      <div class="form-group">
+        <label>Szerokość okładki (mm)</label>
+        <input type="text" inputmode="decimal" id="es-cover-width" placeholder="puste = nieznana">
       </div>
       <div class="form-group">
         <label>Kolor grzbietu</label>
@@ -831,11 +888,27 @@ window.saveEditVolume = async () => {
     <div class="form-grid">
       <div class="form-group">
         <label>Numer tomu</label>
-        <input type="number" id="ev-num" min="0">
+        <input type="text" inputmode="decimal" id="ev-num">
       </div>
       <div class="form-group">
-        <label>Szerokość grzbietu (mm)</label>
-        <input type="number" id="ev-width" min="5" max="40">
+        <label>Grubość grzbietu (mm)</label>
+        <input type="text" inputmode="decimal" id="ev-spine" placeholder="puste = nieznana">
+      </div>
+      <div class="form-group">
+        <label>Wysokość (mm)</label>
+        <input type="text" inputmode="decimal" id="ev-height">
+      </div>
+      <div class="form-group">
+        <label>Szerokość okładki (mm)</label>
+        <input type="text" inputmode="decimal" id="ev-cover-width">
+      </div>
+      <div class="form-group">
+        <label>ISBN</label>
+        <input type="text" inputmode="numeric" id="ev-isbn" placeholder="978...">
+      </div>
+      <div class="form-group">
+        <label>Liczba stron</label>
+        <input type="text" inputmode="numeric" id="ev-pages">
       </div>
       <div class="form-group span2">
         <label>URL okładki</label>
