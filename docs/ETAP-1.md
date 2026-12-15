@@ -1,6 +1,7 @@
 # Etap 1: bezpieczne renderowanie (XSS) i wspólny moduł
 
-Specyfikacja z 15.12.2026. **Czeka na akceptację, kodu jeszcze nie ma.**
+Specyfikacja z 15.12.2026. **Zaakceptowana i wdrożona lokalnie tego samego dnia.**
+Różnica względem planu: `firebaseConfig` jest w osobnym `js/config.js`, a nie w `js/common.js`.
 Numery linii dotyczą plików HTML z commita `83b5576` (od tamtej pory się nie zmieniły).
 
 ## Cel i granice
@@ -11,7 +12,9 @@ Strona ma wyglądać i działać tak samo. Nieuniknione różnice są wypisane w
 Poza zakresem: błędy B1–B7, CSS, responsywność, wydajność, model danych. Bez nowych zależności, bez zapisów do Firestore,
 Firebase zostaje w wersji 10.12.0 z CDN.
 
-## Do decyzji
+## Decyzje właściciela (15.12.2026)
+
+Obie zgodnie z rekomendacją. Konfiguracja ma być w osobnym pliku bez importów.
 
 1. **Dozwolone hosty okładek.** Rekomendacja: na razie tylko `whyfooo.github.io`. Wszystkie 130 okładek w kopii z 14.12.2026
    jest właśnie tam. `covers.openlibrary.org` dodamy razem z integracją Open Library. Jeśli wklejasz w panelu linki

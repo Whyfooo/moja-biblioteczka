@@ -12,11 +12,13 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
 | Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
-| Naprawa XSS, błędów, model danych v2, migracja numeracji | do zrobienia |
+| Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione lokalnie 15.12.2026, **przed pushem i sprawdzeniem ręcznym** (lista w sekcji 5 specyfikacji) |
+| Naprawa błędów B1–B7, model danych v2, migracja numeracji | do zrobienia |
 
 ## Jak uruchomić
 
-- Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda ani testów.
+- Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
+- Testy: `npm test` (22 testy `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD.json`. Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
@@ -115,10 +117,20 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
 - **Otwarte:** pokrycie zagranicznych light novel w Open Library sprawdzono na 1 tomie, a w biblioteczce jest ich sporo.
   Do sprawdzenia przy integracji.
 
+## Etap 1: decyzje i sprawdzenie (15.12.2026)
+
+- Okładki tylko z `whyfooo.github.io` (decyzja właściciela). `covers.openlibrary.org` dojdzie przy integracji Open Library.
+- Konfiguracja Firebase w osobnym `js/config.js` bez importów, używa jej też `scripts/backup.mjs` (decyzja właściciela).
+- Tabele admina zostały szablonami z escapowaniem, żeby powstawał ten sam HTML. Pojedyncze elementy w `index.html` buduje DOM.
+- Panel nadal pozwala zapisać adres okładki z niedozwolonego hosta, ale go nie wyświetli.
+- Sprawdzone w Firefoksie na atrapie Firebase: HTML starej i nowej wersji zgodny dla danych z kopii (wszystkie popupy, filtry, sortowania,
+  okna edycji), a ładunki XSS nie wykonują się. Na starej wersji się wykonywały. Z prawdziwym Firebase sprawdzone tylko wczytywanie bez logowania.
+- Wersja została v1.6, bo wygląd się nie zmienił. Świadome różnice w działaniu: `docs/ETAP-1.md`, sekcja 6.
+
 ## Znane problemy (szczegóły w `AUDIT.md`, sekcja 4)
 
 - **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) i `parseInt` w formularzach. Do naprawy w migracji, która będzie osobnym etapem (po kopii!).
-- **S2 XSS:** dane z bazy idą do `innerHTML` i do `onclick` budowanego w stringach bez escapowania (wszystkie trzy strony). Naprawić przed importem danych z zewnętrznych API.
+- Rozmyte tło okładki w popupie nigdy się nie pokazuje: `openPopup` ustawia `backgroundImage`, a następna linia (`background = ''`) je kasuje. Zostawione, bo naprawa zmienia wygląd.
 - **S3:** reguły nie walidują kształtu dokumentów.
 - **S4:** nie wiadomo, czy `apiKey` jest ograniczony do domeny.
 - **B1:** tomy, które nie mieszczą się na 6. półce regału, znikają bez komunikatu.
@@ -127,7 +139,7 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
 - **B5:** usunięcie serii zostawia jej tomy (dziś nie ma sierot).
 - **B7:** brak obsługi błędów w `admin.html` i `stats.html`.
 - **B9:** `covers/berserk_5.WEBP` (wielkie litery, w środku JPEG). Działa, dopóki nikt nie zmieni nazwy pliku.
-- **Q1–Q2:** duplikacja (konfiguracja Firebase ×4 razem ze skryptem, CSS ×3, domyślne grubości w 5 miejscach). Pakowanie półek jest wymieszane z DOM.
+- **Q1–Q2:** duplikacja CSS (×3). Pakowanie półek jest wymieszane z DOM.
 - **P1–P2:** pełne przerysowania, brak cache Firestore.
 - **M1–M2:** brak responsywności, drag & drop nie działa na dotyk.
 - `SHELF_W = 724` px, a prawdziwa półka ma ok. 750 mm.
@@ -135,7 +147,7 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
 ## Co dalej (kolejność z AUDIT, sekcja 6)
 
 1. (opcjonalnie) ograniczyć `apiKey` do domeny w Google Cloud Console.
-2. Naprawa XSS razem ze wspólnym modułem JS/CSS.
+2. Etap 1: sprawdzenie ręczne i push przez właściciela.
 3. Błędy B1–B5, B7.
 4. Model danych v2 i jedna migracja: numeracja połówkowa, `width` → `spineMm` z ułamkami, nowe pola, **dodanie pola `schemaVersion` do każdego dokumentu** (dziś nie ma wersji schematu). Skrypt migracji z domyślnym `--dry-run` i testami w `node:test`. Przed zapisem `npm run backup` i zgoda właściciela.
 5. Telefon (M1–M2).
@@ -151,4 +163,11 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jes
 | `3a206c8` | 14.12.2026 | Worker skanera okładek (`worker/`): `POST /scan`, testy, dokumentacja. Bez deployu |
 | `37e8334` | 15.12.2026 | Porządki po wdrożeniu Workera: HANDOFF, `workers_dev` i `preview_urls` w `wrangler.toml` |
 | `c8e9f45` | 15.12.2026 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) |
-| (ten commit) | 15.12.2026 | HANDOFF: decyzje o źródłach ISBN |
+| `48e9348` | 15.12.2026 | HANDOFF: decyzje o źródłach ISBN |
+| `7fab97f` | 15.12.2026 | Specyfikacja etapu 1 (`docs/ETAP-1.md`) |
+| `2876a4d` | 15.12.2026 | `js/config.js`, `js/common.js`, testy, `npm test` |
+| `0c1179e` | 15.12.2026 | `js/firebase.js`, `js/auth.js`, strony i skrypt kopii na wspólnej konfiguracji |
+| `84022c1` | 15.12.2026 | XSS: `index.html` |
+| `596478e` | 15.12.2026 | XSS: `admin.html`, obsługa kliknięć przez `data-action` |
+| `0c82b9f` | 15.12.2026 | XSS: `stats.html`, strażnik na pliki HTML |
+| (ten commit) | 15.12.2026 | Dokumenty po etapie 1 |

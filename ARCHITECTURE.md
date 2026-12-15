@@ -1,6 +1,6 @@
 # Architektura: Moja Biblioteczka
 
-Stan na 14.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
+Stan na 15.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
 
 ## Struktura plików
 
@@ -9,15 +9,20 @@ Stan na 14.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `index.html` | Publiczne regały (3 regały × 6 półek), wyszukiwarka, filtry, popup tomu, logowanie, tryb admina z drag & drop serii i autozapisem kolejności. |
 | `admin.html` | Panel admina: lista serii i tomów, dodawanie (tomy zbiorczo i pojedynczo), edycja w modalach, usuwanie, przełączanie „przeczytane”. |
 | `stats.html` | Publiczne statystyki: pierścień postępu, podział według typu i języka, postęp serii. |
+| `js/config.js` | `firebaseConfig`. Bez żadnych importów, bo czytają go i strony, i `scripts/backup.mjs` w Node. |
+| `js/common.js` | Escapowanie, `safeCoverUrl`, `safeColor`, grubości grzbietu, `docsToArray`. Bez importów, DOM i sieci, żeby dało się testować w Node. |
+| `js/firebase.js` | Inicjalizacja aplikacji i Firestore (`app`, `db`), funkcje Firestore z CDN. |
+| `js/auth.js` | `auth` i funkcje logowania. Osobno, bo `stats.html` nie potrzebuje Auth. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs` i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
-| `package.json`, `package-lock.json` | Zależności tylko dla `scripts/`. Strona z nich nie korzysta. |
+| `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |
 | `backups/`, `tmp/`, `AUDIT.md` | Lokalne, w `.gitignore`. |
 | `worker/` | Cloudflare Worker `POST /scan`: zdjęcie okładki → Mistral → `{title, volume, publisher, isbn, confidence}`. Osobny `package.json`. Strona jeszcze go nie używa. Opis API w `worker/README.md`. |
 
-Każda strona HTML zawiera własny CSS, HTML i JS (`<script type="module">`). Nie ma wspólnych modułów. Konfiguracja
-Firebase, zmienne CSS, mapy typów i kolorów oraz domyślne grubości grzbietu są skopiowane w każdym pliku.
+Każda strona HTML zawiera własny CSS, HTML i JS (`<script type="module">`). Wspólny kod
+jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym pliku.
 
 ## Przepływ danych (`index.html`)
 
@@ -51,11 +56,28 @@ weryfikacji); token (401/403); czytanie treści z limitem (413) i sprawdzenie sy
 Niezmienniki Workera:
 - Nigdy nie logować tokenów, klucza, obrazów ani treści odpowiedzi Mistrala (w logach tylko kod HTTP).
 - Odpowiedzi błędów są ogólne. Szczegóły zostają w kodzie statusu.
-- `OWNER_UID` i `FIREBASE_PROJECT_ID` w `wrangler.toml` muszą się zgadzać z `firestore.rules` i konfiguracją w HTML.
+- `OWNER_UID` i `FIREBASE_PROJECT_ID` w `wrangler.toml` muszą się zgadzać z `firestore.rules` i `js/config.js`.
 - Klient nie dostaje surowej odpowiedzi modelu, tylko wynik `parseScanResult`. Dane z Workera to nadal dane
-  z zewnątrz: przy integracji z panelem wstawiać je przez `textContent` albo escapowanie (AUDIT S2).
+  z zewnątrz: przy integracji z panelem obowiązują te same zasady co dla danych z bazy (niżej, „Bezpieczne renderowanie”).
 
 Jak dodać endpoint: nowa gałąź w `handle()` przed `/scan`, ta sama kolejność (CORS → auth → wejście), test w `worker/test/`.
+
+## Bezpieczne renderowanie
+
+Każda wartość z bazy, formularza lub zewnętrznego API jest niezaufana. Zabezpieczenie zależy od miejsca:
+
+| Dokąd trafia wartość | Zabezpieczenie |
+|---|---|
+| Tekst | `textContent`, a w szablonie HTML `escapeHtml` |
+| Atrybut w cudzysłowie | `escapeAttr` |
+| `src`, `href`, `url()` w CSS | `safeCoverUrl` (tylko `https:` i hosty z `COVER_HOSTS`), w szablonie dodatkowo `escapeAttr` |
+| Kolor w `style` | `safeColor` (tylko `#rrggbb`) |
+| Szerokość w `style` | `spineWidth` (zawsze liczba) |
+| Atrybut `on*` | nigdy; `data-action` i `data-id`, a obsługa w `rowActions` w `admin.html` |
+
+- **Nowy przycisk w wierszu tabeli admina:** `data-action="nazwa" data-id="${escapeAttr(id)}"` i wpis w `rowActions`.
+  Resztę danych funkcja bierze z `allSeries` / `allVolumes` po ID.
+- **Nowy host okładek:** dopisać do `COVER_HOSTS` i dodać przypadek w `test/common.test.mjs`.
 
 ## Model danych (Firestore)
 
@@ -95,11 +117,18 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu. Dokumenty nie mają wers
 - `coverUrl` to pełne URL-e do `covers/` na GitHub Pages. Zmiana nazwy lub wielkości liter pliku okładki psuje link (Pages rozróżnia wielkość liter, Windows nie).
 - `width` to prawdziwe pomiary. Nie nadpisywać ich wartościami domyślnymi ani szacunkami.
 - Indeks `volumes: seriesId ↑, volNumber ↑` musi istnieć, inaczej zakładka „Tomy” w adminie nie wczyta się.
-- Konfiguracja Firebase w trzech plikach HTML i w `scripts/backup.mjs` musi być identyczna.
+- Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
+- Wersja SDK w `js/firebase.js` i `js/auth.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase.
+- Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki
 
 - Push na `main` od razu zmienia żywą stronę (GitHub Pages, bez builda i bez etapu pośredniego).
-- Dane z bazy trafiają do `innerHTML` bez escapowania (AUDIT S2). Każde nowe pole tekstowe wstawiać przez `textContent` albo escapowanie.
+- Pages trzyma pliki w cache 10 minut, więc nowy HTML może trafić na stary moduł z `js/`. Brak eksportu zatrzymuje całą stronę,
+  dlatego nie usuwać ani nie przemianowywać eksportów, a gdy HTML wymaga nowego, zmienić adres importu (np. `?v=2`).
+  Wszystkie importy danego pliku muszą mieć wtedy ten sam adres, inaczej moduł załaduje się dwa razy.
+  Strażnik w `test/pages.test.mjs` nie przepuszcza dziś `?v=`, więc trzeba go wtedy poprawić.
+- Strona nie działa otwarta z dysku (`file://`), bo przeglądarka blokuje importy. Potrzebny lokalny serwer.
+- Strażnik w testach łapie tylko znane wzorce. Nowy kod z `innerHTML` trzeba przejrzeć ręcznie.
 - `width` w mm jest rysowane w px. Fizyczna półka ma ok. 750 mm, a kod przyjmuje 724.
-- Domyślne grubości grzbietu (9/13) są w 5 miejscach i nie są spójne (AUDIT 3.2).
+- Domyślne grubości są w `js/common.js`, ale dodanie i edycja pojedynczego tomu nadal zapisują 9 także dla light novel (AUDIT 3.2).

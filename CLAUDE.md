@@ -3,12 +3,13 @@
 ## Projekt
 - **Co to jest:** prywatny katalog mangi i light novel jednej osoby z wizualizacją prawdziwych regałów
   (publiczny podgląd, panel admina, statystyki). Dane w Firestore, strona statyczna.
-- **Stack:** trzy samodzielne strony HTML (`index.html`, `admin.html`, `stats.html`) z wbudowanym CSS/JS,
+- **Stack:** trzy strony HTML (`index.html`, `admin.html`, `stats.html`) z wbudowanym CSS/JS i wspólnymi modułami w `js/`,
   bez builda; Firebase JS SDK 10.12.0 (modularne, z `gstatic.com`): Firestore + Auth e-mail/hasło; plan Spark.
   Skrypty narzędziowe w `scripts/` (Node, `firebase` 10.12.0 z npm).
 - **Środowisko:** Windows 11, VS Code, PowerShell (Git Bash dostępny).
-- **Komendy:** `npm install` (tylko dla skryptów), `npm run backup` (kopia Firestore do `backups/`).
-  Stronę wystarczy otworzyć przez dowolny statyczny serwer; testów i builda nie ma.
+- **Komendy:** `npm install` (tylko dla skryptów), `npm run backup` (kopia Firestore do `backups/`),
+  `npm test` (testy `node:test`, bez instalacji).
+  Stronę wystarczy otworzyć przez dowolny statyczny serwer; builda nie ma.
 - **Deploy:** GitHub Pages z gałęzi `main` (repo publiczne). **Push na `main` = zmiana na żywej stronie.**
 - **Plan / specyfikacja:** `AUDIT.md` (lokalny, poza repo), `HANDOFF.md`, `ARCHITECTURE.md`.
 - **Język:** nowy kod, nazwy i komentarze po angielsku; dokumenty i teksty interfejsu po polsku
@@ -118,3 +119,7 @@ inaczej niż w poleceniu (do oceny) → ograniczenia / znane problemy → do spr
 
 ## Konwencje
 <!-- Uzupełnia się w trakcie pracy: styl kodu, styl wizualny, wzorce, testy. -->
+- **Dane w HTML:** żadna wartość z bazy, formularza ani API nie trafia do `innerHTML`, atrybutu, stylu ani URL-a bez funkcji z `js/common.js`
+  (tabela w ARCHITECTURE.md, „Bezpieczne renderowanie”). Nigdy nie wstawiać danych do `onclick`.
+- **Wspólny kod:** w `js/`. `js/config.js` i `js/common.js` bez importów, bo czyta je też Node.
+- **Testy:** `test/*.test.mjs`, zmyślone dane, uruchamiane przez `npm test` przed commitem.
