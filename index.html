@@ -212,7 +212,7 @@
   <div class="stat"><div class="stat-n" id="stat-series">–</div><div class="stat-l">serii</div></div>
 </div>
 
-<div class="version-tag">v1.7</div>
+<div class="version-tag">v1.8</div>
 <div class="search-bar">
   <input type="text" class="search-input" id="search-input" placeholder="Szukaj serii..." oninput="onSearch(this.value)">
   <button class="search-clear" id="search-clear" onclick="clearSearch()">×</button>
@@ -283,6 +283,7 @@
 import { db, collection, getDocs, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
 import { docsToArray, safeColor, safeCoverUrl, spineWidth } from "./js/common.js";
+import { volumeToV2 } from "./js/schema.js";
 import { moveSeries } from "./js/shelves.js";
 
 const SHELF_W = 724;
@@ -330,7 +331,7 @@ async function loadData() {
       getDocs(query(collection(db,'volumes'), orderBy('seriesId','asc')))
     ]);
     allSeries = docsToArray(seriesSnap);
-    allVolumes = docsToArray(volsSnap);
+    allVolumes = docsToArray(volsSnap).map(v => volumeToV2(v.id, v)); // reads v1 and v2
 
     // Buduj orderByCases z pola bookcase każdej serii
     // Jeśli seria nie ma bookcase (stare dane), rozdziel równomiernie
@@ -419,7 +420,7 @@ function renderAll() {
       if(!vols.length) return;
 
       vols.forEach(v => {
-        const w = spineWidth(v.width, s?.type) + 1;
+        const w = spineWidth(v.spineMm, s?.type) + 1;
 
         // Jeśli ten tom nie mieści się na obecnej półce — przejdź do następnej
         if(usedW[si] + w > SHELF_W) {
@@ -475,7 +476,7 @@ function renderAll() {
         }
 
         vols.forEach(v => {
-          const w = spineWidth(v.width, s.type);
+          const w = spineWidth(v.spineMm, s.type);
           const el = document.createElement('div');
           el.className = 'book'+(v.read?'':' unread-dim');
           el.style.width = `${w}px`;
