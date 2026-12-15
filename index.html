@@ -282,7 +282,7 @@
 <script type="module">
 import { db, collection, getDocs, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
-import { docsToArray, spineWidth } from "./js/common.js";
+import { docsToArray, safeColor, safeCoverUrl, spineWidth } from "./js/common.js";
 
 const SHELF_W = 724;
 const CASES = 3;
@@ -360,6 +360,14 @@ async function loadData() {
 }
 
 // ---- RENDER ----
+// Text always goes through textContent, so data from the database is never parsed as HTML.
+function makeEl(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
 function getFilteredSeriesIds() {
   if(currentFilter === 'all') return new Set(allSeries.map(s=>s.id));
   return new Set(allSeries.filter(s => {
@@ -469,8 +477,11 @@ function renderAll() {
           const w = spineWidth(v.width, s.type);
           const el = document.createElement('div');
           el.className = 'book'+(v.read?'':' unread-dim');
-          el.style.cssText = `width:${w}px;background:${s.spineColor};`;
-          el.innerHTML = `<span class="book-spine-text" style="color:${s.spineTextColor||'#fff'}">${s.shortName||s.name} ${v.volNumber}</span>`;
+          el.style.width = `${w}px`;
+          el.style.background = safeColor(s.spineColor, 'transparent');
+          const label = makeEl('span', 'book-spine-text', `${s.shortName||s.name} ${v.volNumber}`);
+          label.style.color = safeColor(s.spineTextColor, '#fff');
+          el.appendChild(label);
           el.addEventListener('click', e => { e.stopPropagation(); openPopup(v,s); });
           block.appendChild(el);
         });
@@ -613,7 +624,10 @@ window.openPopup = function(v, s) {
   document.getElementById('popup-series').textContent = s.name;
   document.getElementById('popup-vol').textContent = `Tom ${v.volNumber}`;
   const tc = typeTagClass[s.type]||'tag-manga';
-  document.getElementById('popup-tags').innerHTML = `<span class="tag ${tc}">${s.type}</span><span class="tag tag-lang">${s.lang}</span>`;
+  document.getElementById('popup-tags').replaceChildren(
+    makeEl('span', `tag ${tc}`, s.type),
+    makeEl('span', 'tag tag-lang', s.lang)
+  );
   document.getElementById('popup-dot').className = 'status-dot '+(v.read?'dot-read':'dot-unread');
   document.getElementById('popup-status').textContent = v.read?'Przeczytane':'Nieprzeczytane';
   document.getElementById('popup-status').style.color = v.read?'var(--read)':'var(--text-dim)';
@@ -647,16 +661,24 @@ window.openPopup = function(v, s) {
   const cover = document.getElementById('popup-cover');
   const coverBg = document.getElementById('popup-cover-bg');
   const coverWrap = document.getElementById('popup-cover-wrap');
-  coverWrap.style.background = s.spineColor;
-  coverBg.style.background = s.spineColor;
-  if(v.coverUrl) {
-    cover.innerHTML = `<img src="${v.coverUrl}" alt="Okładka ${s.name} tom ${v.volNumber}">`;
-    coverBg.style.backgroundImage = `url('${v.coverUrl}')`;
+  const spineColor = safeColor(s.spineColor, 'transparent');
+  const coverUrl = safeCoverUrl(v.coverUrl);
+  coverWrap.style.background = spineColor;
+  coverBg.style.background = spineColor;
+  if(coverUrl) {
+    const img = document.createElement('img');
+    img.src = coverUrl;
+    img.alt = `Okładka ${s.name} tom ${v.volNumber}`;
+    cover.replaceChildren(img);
+    coverBg.style.backgroundImage = `url('${coverUrl}')`;
     coverBg.style.background = '';
   } else {
-    cover.style.background = s.spineColor;
-    cover.style.color = s.spineTextColor||'#fff';
-    cover.innerHTML = `<div style="font-size:9px;text-align:center;line-height:1.5">${s.name}<br><br>Tom ${v.volNumber}</div>`;
+    cover.style.background = spineColor;
+    cover.style.color = safeColor(s.spineTextColor, '#fff');
+    const placeholder = document.createElement('div');
+    placeholder.style.cssText = 'font-size:9px;text-align:center;line-height:1.5';
+    placeholder.append(s.name, document.createElement('br'), document.createElement('br'), `Tom ${v.volNumber}`);
+    cover.replaceChildren(placeholder);
     coverBg.style.backgroundImage = '';
   }
   popupCurrentVolId = v.id;
