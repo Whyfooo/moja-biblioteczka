@@ -1,0 +1,173 @@
+// Decides what happens after each answer during a scan. No DOM or network access, so Node can test it.
+// Answers come from outside (model, catalogues), so every value is checked here before the page uses it.
+import { parseIsbn } from './inputs.js';
+
+/**
+ * What is known about the scanned volume. `source` ('bn', 'openlibrary' or null) is the origin of pages and heightMm,
+ * `volumeSource` ('bn', 'openlibrary', 'photo' or null) of the volume number. `seriesIsbns` belong to the whole series,
+ * `unclearIsbns` are numbers from the same record that still have to be checked.
+ */
+export function newDraft(values = {}) {
+  return {
+    isbn: null, source: null, title: null, volume: null, volumeSource: null, volumeTitle: null, publishers: [],
+    pages: null, heightMm: null, seriesIsbns: [], unclearIsbns: [], ...values,
+  };
+}
+
+const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
+const text = value => (typeof value === 'string' && value.trim()) || null;
+const isbn = value => (typeof value === 'string' && parseIsbn(value)) || null;
+const positive = value => (Number.isFinite(value) && value > 0 ? value : null);
+const volumeNumber = value => (Number.isFinite(value) && value >= 0 ? value : null);
+const unique = values => [...new Set(values)];
+
+/** Checked answer of POST /scan, or null when it is not an object. */
+export function readScan(raw) {
+  if (!isObject(raw)) return null;
+  const isbns = unique((Array.isArray(raw.isbns) ? raw.isbns : []).map(isbn).filter(Boolean)).slice(0, 5);
+  return {
+    title: text(raw.title),
+    volume: volumeNumber(raw.volume),
+    publisher: text(raw.publisher),
+    isbns,
+    isbnsRead: Math.max(isbns.length, Number.isInteger(raw.isbnsRead) ? raw.isbnsRead : 0),
+    barcodeIsbn: isbn(raw.barcodeIsbn),
+  };
+}
+
+/** Adds what the model read from a photo, only where nothing better is known. */
+export function withPhoto(draft, scan) {
+  if (!scan) return draft;
+  const useVolume = draft.volume === null && scan.volume !== null;
+  return {
+    ...draft,
+    title: draft.title ?? scan.title,
+    volume: useVolume ? scan.volume : draft.volume,
+    volumeSource: useVolume ? 'photo' : draft.volumeSource,
+    publishers: draft.publishers.length || !scan.publisher ? draft.publishers : [scan.publisher],
+  };
+}
+
+/** Next step after reading a photo: ask the catalogue, or ask for the front cover. */
+export function afterScan(scan) {
+  if (scan.isbns.length) return { step: 'lookup', isbns: scan.isbns, barcodeIsbn: scan.barcodeIsbn };
+  return { step: 'front', draft: newDraft(), badIsbns: scan.isbnsRead };
+}
+
+/** Next step after the front cover: the form, or the catalogue when an ISBN turned up there after all. */
+export function afterFront(draft, scan) {
+  return draft.isbn === null && scan.isbns.length ? afterScan(scan) : { step: 'form', draft: withPhoto(draft, scan) };
+}
+
+/** Checked answer of POST /lookup, or null when it has an unknown shape. */
+export function readLookup(raw) {
+  if (!isObject(raw) || !Array.isArray(raw.results)) return null;
+  const results = raw.results.filter(isObject).map(result => {
+    const record = isObject(result.record) ? result.record : {};
+    const related = (Array.isArray(record.relatedIsbns) ? record.relatedIsbns : []).filter(isObject)
+      .map(r => ({ isbn: isbn(r.isbn), series: r.series === true })).filter(r => r.isbn);
+    return {
+      isbn: isbn(result.isbn),
+      kind: ['volume', 'unnumbered', 'series'].includes(result.kind) ? result.kind : 'none',
+      series: text(record.series),
+      volume: volumeNumber(record.volume),
+      volumeTitle: text(record.volumeTitle),
+      publisher: text(record.publisher),
+      pages: positive(record.pages),
+      heightMm: positive(record.heightMm),
+      related,
+    };
+  }).filter(result => result.isbn);
+  return { chosen: isbn(raw.chosen), results };
+}
+
+function bnDraft(result, results) {
+  // A series ISBN printed next to the barcode counts too, but the record knows better which series it is.
+  const printed = results.filter(r => r.kind === 'series').map(r => r.isbn);
+  const inRecord = result.related.map(r => r.isbn);
+  const seriesIsbns = result.related.length
+    ? result.related.filter(r => r.series || printed.includes(r.isbn)).map(r => r.isbn)
+    : printed;
+  return newDraft({
+    isbn: result.isbn, source: 'bn', title: result.series, volumeTitle: result.volumeTitle,
+    volume: result.volume, volumeSource: result.volume === null ? null : 'bn',
+    publishers: result.publisher ? [result.publisher] : [], pages: result.pages, heightMm: result.heightMm,
+    seriesIsbns, unclearIsbns: inRecord.filter(i => !seriesIsbns.includes(i)),
+  });
+}
+
+/** Next step after the National Library answered. `barcodeIsbn` is only a hint. */
+export function afterLookup({ chosen, results }, barcodeIsbn = null) {
+  const books = results.filter(r => r.kind === 'volume' || r.kind === 'unnumbered');
+  const picked = books.find(r => r.isbn === chosen);
+  if (picked) return { step: 'form', draft: bnDraft(picked, results) };
+  if (books.length) {
+    const numbered = books.filter(r => r.kind === 'volume');
+    return { step: 'pick', drafts: (numbered.length ? numbered : books).map(r => bnDraft(r, results)) };
+  }
+
+  const unknown = results.filter(r => r.kind === 'none').map(r => r.isbn);
+  const series = results.filter(r => r.kind === 'series');
+  if (!series.length) return unknown.length ? { step: 'openlibrary', isbns: unknown } : { step: 'front', draft: newDraft() };
+  // A new release: the library knows the series, but not this volume yet.
+  return {
+    step: 'front',
+    draft: newDraft({
+      isbn: unknown.length === 1 ? unknown[0] : unknown.find(i => i === barcodeIsbn) ?? null,
+      title: series[0].series, publishers: series[0].publisher ? [series[0].publisher] : [],
+      seriesIsbns: series.map(r => r.isbn),
+    }),
+  };
+}
+
+/** Next step after Open Library answered. `books` come from parseOpenLibrary. */
+export function afterOpenLibrary(isbns, books, barcodeIsbn = null) {
+  const drafts = books.map(book => newDraft({
+    isbn: book.isbn, source: 'openlibrary', title: book.title, publishers: book.publishers, pages: book.pages,
+    volume: book.volume, volumeSource: book.volume === null ? null : 'openlibrary',
+  }));
+  if (drafts.length === 1) return { step: 'form', draft: drafts[0] };
+  if (drafts.length) return { step: 'pick', drafts };
+  // Nobody knows the number, but it is valid, so it stays for the form.
+  return {
+    step: 'front',
+    draft: newDraft({ isbn: isbns.length === 1 ? isbns[0] : isbns.find(i => i === barcodeIsbn) ?? null }),
+  };
+}
+
+/** Moves the numbers that turned out to be series ISBNs. `lookup` is the answer about `draft.unclearIsbns`. */
+export function withCheckedIsbns(draft, lookup) {
+  const series = lookup.results.filter(r => r.kind === 'series').map(r => r.isbn);
+  return {
+    ...draft,
+    seriesIsbns: unique([...draft.seriesIsbns, ...draft.unclearIsbns.filter(i => series.includes(i))]),
+    unclearIsbns: [],
+  };
+}
+
+/** An error with a message for the owner. `code` is an HTTP status, 'offline', 'timeout', 'answer' or 'photo'. */
+export class ScanError extends Error {
+  constructor(code, service = 'worker') {
+    super(errorMessage(code, service));
+    this.code = code;
+  }
+}
+
+const MESSAGES = {
+  offline: 'Brak połączenia. Sprawdź internet i spróbuj ponownie.',
+  timeout: 'Serwer nie odpowiedział na czas. Spróbuj ponownie.',
+  answer: 'Serwer odpowiedział w nieznany sposób. Spróbuj ponownie, a jeśli to nie pomoże, wypełnij formularz ręcznie.',
+  photo: 'Nie udało się otworzyć zdjęcia. Wybierz plik JPEG, PNG albo WebP.',
+  400: 'Serwer nie przyjął tych numerów ISBN. Wpisz ISBN ręcznie.',
+  401: 'Sesja wygasła. Zaloguj się ponownie.',
+  403: 'To konto nie ma dostępu do skanera.',
+  413: 'Zdjęcie jest za duże. Zrób je jeszcze raz.',
+  415: 'Serwer nie rozpoznał formatu zdjęcia. Zrób je jeszcze raz.',
+  500: 'Skaner nie jest skonfigurowany na serwerze (brak klucza Mistrala).',
+};
+const SERVICES = { scan: 'Odczyt okładki (Mistral)', lookup: 'Katalog Biblioteki Narodowej', openlibrary: 'Open Library' };
+
+export function errorMessage(code, service) {
+  if (code === 502) return `${SERVICES[service] ?? 'Usługa'}: chwilowo nie działa. Spróbuj ponownie.`;
+  return MESSAGES[code] ?? `${SERVICES[service] ?? 'Serwer'}: błąd ${code}. Spróbuj ponownie.`;
+}

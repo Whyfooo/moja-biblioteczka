@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, newDraft, readLookup, readScan, withCheckedIsbns, withPhoto,
+} from '../js/scanflow.js';
+
+const SERIES = '9788365229878', VOL = '9788365229939', OTHER = '9788380012080', EN = '9781975324193';
+const volume = (isbn, record = {}) => ({
+  isbn, kind: 'volume', record: { series: 'Lorem', volume: 6, volumeTitle: null, publisher: 'Pub', year: 2016, pages: 162, heightMm: 200, heightSource: 'bn', ...record },
+});
+const series = isbn => ({ isbn, kind: 'series', record: { series: 'Lorem', publisher: 'Pub' } });
+const none = isbn => ({ isbn, kind: 'none', record: null });
+const next = (chosen, results, barcode) => afterLookup(readLookup({ chosen, results }), barcode);
+
+test('readScan: bad values dropped, wrong shape is null', () => {
+  assert.deepEqual(readScan({ title: ' L ', volume: '3', publisher: 5, isbns: [VOL, VOL, 'x', 7], isbnsRead: 4, barcodeIsbn: '123' }), {
+    title: 'L', volume: null, publisher: null, isbns: [VOL], isbnsRead: 4, barcodeIsbn: null,
+  });
+  assert.equal(readScan({}).isbnsRead, 0);
+  for (const raw of [null, [], 'x']) assert.equal(readScan(raw), null);
+});
+
+test('after a photo: lookup with any valid ISBN, otherwise the front, with the count of misread numbers', () => {
+  assert.deepEqual(afterScan(readScan({ isbns: [SERIES, VOL], barcodeIsbn: VOL })), { step: 'lookup', isbns: [SERIES, VOL], barcodeIsbn: VOL });
+  assert.deepEqual(afterScan(readScan({ isbns: [], isbnsRead: 2 })), { step: 'front', draft: newDraft(), badIsbns: 2 });
+});
+
+test('chosen: form with the library data and the series ISBN', () => {
+  const { step, draft } = next(VOL, [series(SERIES), volume(VOL, { relatedIsbns: [{ isbn: SERIES, series: true }] })]);
+  assert.equal(step, 'form');
+  assert.deepEqual(draft, newDraft({
+    isbn: VOL, source: 'bn', title: 'Lorem', volume: 6, volumeSource: 'bn', publishers: ['Pub'], pages: 162, heightMm: 200, seriesIsbns: [SERIES],
+  }));
+});
+
+test('series ISBN: printed only (old Worker), unclear, unclear but printed as a series', () => {
+  const ids = (...results) => { const { draft } = next(VOL, results); return [draft.seriesIsbns, draft.unclearIsbns]; };
+  const related = isSeries => volume(VOL, { relatedIsbns: [{ isbn: SERIES, series: isSeries }] });
+  assert.deepEqual(ids(series(SERIES), volume(VOL)), [[SERIES], []]);
+  assert.deepEqual(ids(related(false)), [[], [SERIES]]);
+  assert.deepEqual(ids(series(SERIES), related(false)), [[SERIES], []]);
+  assert.deepEqual(ids(volume(VOL)), [[], []]);
+});
+
+test('withCheckedIsbns keeps only numbers confirmed as a series', () => {
+  const draft = newDraft({ isbn: VOL, unclearIsbns: [SERIES, OTHER] });
+  const checked = withCheckedIsbns(draft, readLookup({ chosen: OTHER, results: [series(SERIES), volume(OTHER)] }));
+  assert.deepEqual([checked.seriesIsbns, checked.unclearIsbns], [[SERIES], []]);
+});
+
+test('nothing chosen among several books: pick, numbered ones only if there are any', () => {
+  const r = next(null, [volume(VOL), volume(OTHER, { volume: 2 }), { isbn: EN, kind: 'unnumbered', record: { series: 'X' } }]);
+  assert.equal(r.step, 'pick');
+  assert.deepEqual(r.drafts.map(d => [d.isbn, d.volume]), [[VOL, 6], [OTHER, 2]]);
+});
+
+test('unnumbered record: form without a number', () => {
+  const { step, draft } = next(VOL, [{ isbn: VOL, kind: 'unnumbered', record: { series: 'Lorem', volume: null } }]);
+  assert.deepEqual([step, draft.volume, draft.volumeSource], ['form', null, null]);
+});
+
+test('series only: front; one unknown number is the new volume, of several only the barcode one', () => {
+  const draft = (barcode, ...results) => { const r = next(null, results, barcode); assert.equal(r.step, 'front'); return r.draft; };
+  assert.deepEqual(draft(null, series(SERIES)), newDraft({ title: 'Lorem', publishers: ['Pub'], seriesIsbns: [SERIES] }));
+  assert.equal(draft(null, series(SERIES), none(VOL)).isbn, VOL);
+  assert.equal(draft(null, series(SERIES), none(VOL), none(OTHER)).isbn, null);
+  assert.equal(draft(OTHER, series(SERIES), none(VOL), none(OTHER)).isbn, OTHER);
+});
+
+test('unknown to the library: Open Library with every number', () => {
+  assert.deepEqual(next(null, [none(EN), none(OTHER)]), { step: 'openlibrary', isbns: [EN, OTHER] });
+});
+
+test('Open Library: one book, several, none', () => {
+  const book = isbn => ({ isbn, title: 'Lorem', volume: 2, publishers: ['X'], pages: 278 });
+  assert.deepEqual(afterOpenLibrary([EN], [book(EN)]), {
+    step: 'form',
+    draft: newDraft({ isbn: EN, source: 'openlibrary', title: 'Lorem', volume: 2, volumeSource: 'openlibrary', publishers: ['X'], pages: 278 }),
+  });
+  assert.equal(afterOpenLibrary([EN, OTHER], [book(EN), book(OTHER)]).step, 'pick');
+  assert.deepEqual(afterOpenLibrary([EN], []), { step: 'front', draft: newDraft({ isbn: EN }) });
+  assert.equal(afterOpenLibrary([EN, OTHER], []).draft.isbn, null);
+  assert.equal(afterOpenLibrary([EN, OTHER], [], OTHER).draft.isbn, OTHER);
+});
+
+test('withPhoto fills only what is missing', () => {
+  const scan = readScan({ title: 'Photo', volume: 7, publisher: 'PhotoPub' });
+  assert.deepEqual(withPhoto(newDraft({ isbn: VOL }), scan), newDraft({ isbn: VOL, title: 'Photo', volume: 7, volumeSource: 'photo', publishers: ['PhotoPub'] }));
+  const known = newDraft({ title: 'Lorem', volume: 0, volumeSource: 'bn', publishers: ['Pub'] });
+  assert.deepEqual(withPhoto(known, scan), known);
+  assert.equal(withPhoto(known, null), known);
+});
+
+test('front cover: fills the form, an ISBN found there goes to the library unless one is known', () => {
+  const scan = readScan({ title: 'Photo', volume: 7, isbns: [VOL] });
+  assert.equal(afterFront(newDraft(), scan).step, 'lookup');
+  const known = afterFront(newDraft({ isbn: EN }), scan);
+  assert.deepEqual([known.step, known.draft.isbn, known.draft.title, known.draft.volume], ['form', EN, 'Photo', 7]);
+});
+
+test('readLookup: malformed answers', () => {
+  for (const raw of [null, [], {}, { results: 'x' }]) assert.equal(readLookup(raw), null);
+  assert.deepEqual(readLookup({ chosen: 'x', results: [null, { isbn: 'x' }, { isbn: VOL, kind: 'evil', record: 5 }] }), {
+    chosen: null,
+    results: [{ isbn: VOL, kind: 'none', series: null, volume: null, volumeTitle: null, publisher: null, pages: null, heightMm: null, related: [] }],
+  });
+  assert.equal(next(OTHER, []).step, 'front');
+});
+
+test('errors: own message for each expected code', () => {
+  const codes = [400, 401, 403, 413, 415, 500, 502, 'offline', 'timeout', 'answer', 'photo'];
+  assert.equal(new Set(codes.map(c => errorMessage(c, 'scan'))).size, codes.length);
+  assert.match(new ScanError(502, 'lookup').message, /Biblioteki Narodowej/);
+  assert.match(new ScanError(503, 'scan').message, /503/);
+});
