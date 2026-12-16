@@ -216,7 +216,9 @@ Decyzje techniczne:
 
 Sprawdzone: testy, próba migracji na kopii i dry-run na żywej bazie, panel i regały w Firefoksie na atrapie, `index.html` i `stats.html`
 na prawdziwej bazie (tylko odczyt). Zapis ze skryptu potwierdziła migracja 16.12.2026.
-**Bez potwierdzenia w tym pliku:** prawdziwy zapis v2 z panelu i wygląd stron po migracji (lista w `docs/ETAP-2.md`).
+Zapis v2 z panelu potwierdził właściciel na serii TEST (cała lista z `docs/ETAP-2.md`): grubość 12.5 po ponownym otwarciu,
+tomy 6.5 i 7.5, wykryte powtórzenie, odrzucony błędny ISBN. Seria TEST usunięta.
+**Jeszcze niepotwierdzone:** wygląd stron po migracji (lista „Po migracji” w `docs/ETAP-2.md`).
 
 **Do zmierzenia przez właściciela (D5):** Wotakoi 1, Elden Ring 1, Ostatni Elf 1–2, Bocchi the Rock 1–2, Higehiro 1, 2 i 5, Oregairu 2.
 
@@ -290,4 +292,5 @@ na prawdziwej bazie (tylko odczyt). Zapis ze skryptu potwierdziła migracja 16.1
 | `b60938b` | 15.12.2026 | 2: `index.html` czyta v1 i v2, v1.8 |
 | `abc8928` | 15.12.2026 | 2: `admin.html` na v2, nowe pola w oknach edycji |
 | `95784c8` | 15.12.2026 | Dokumenty po fazie A |
-| (ten commit) | 16.12.2026 | Dokumenty po fazie B (migracja bazy do v2) |
+| `bb3c4f5` | 16.12.2026 | Dokumenty po fazie B (migracja bazy do v2) |
+| (ten commit) | 16.12.2026 | HANDOFF: zapis v2 z panelu potwierdzony na serii TEST |
