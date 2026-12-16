@@ -18,6 +18,8 @@ Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione i wypchnięte przez właściciela (`origin/main` = `5d8402b`) |
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
+| Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | plan zatwierdzony 16.12.2026, w trakcie |
+| **Etap 4b, przed szacowaniem grzbietu:** uzupełnianie ISBN-u i stron w tomach, które już są w bazie | do zrobienia, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
@@ -250,6 +252,8 @@ Ograniczenia:
 
 ## Propozycje
 
+- **Etap 4b, przed szacowaniem grzbietu (decyzja właściciela, 16.12.2026):** skan tomu, który już jest w bazie, uzupełnia ISBN i liczbę stron.
+  Da to pary (zmierzona grubość, liczba stron) do kalibracji mm/stronę dla każdego wydawcy. Uzupełnia tylko puste pola, nigdy nie nadpisuje `manual`.
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
 - **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
   a pole „Kolejność” prawie nic nie zmienia (właściciel, 15.12.2026).
