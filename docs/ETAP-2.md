@@ -1,5 +1,7 @@
 # Etap 2: model danych v2 i migracja (specyfikacja)
 
+**Status (16.12.2026):** kroki 1–9 zrobione, baza jest w v2. Zostaje faza C, nie wcześniej niż 23.12.2026. Wynik migracji: sekcja „Wynik fazy B”.
+
 ## Kontekst
 
 Skaner i planer półek potrzebują pól, których dziś nie ma (ISBN, strony, wymiary, pewność pomiaru), a tomy 6.5 i 7.5 są zapisane jako 65 i 75. Ten etap wprowadza schemat v2 w całej bazie w dwóch fazach, tak żeby strona działała przez cały czas.
@@ -144,6 +146,22 @@ Liczniki kontrolne dla obecnej kopii:
 | Suma grubości | 8274 mm | 8274 mm |
 | Suma numerów | 4811 | 4685 (−58,5 i −67,5) |
 | Przeczytane / z okładką / z polem `note` | 283 / 130 / 69 | bez zmian |
+
+## Wynik fazy B (16.12.2026)
+
+Migrację uruchomił właściciel.
+
+| | Plan | Wynik |
+|---|---|---|
+| Zmigrowane dokumenty | 711 | 711 (103 serie, 608 tomów) |
+| Ponowny dry-run | 0 zmian, 711 pominiętych | 0 zmian, 711 pominiętych, 0 problemów |
+| Suma grubości | 8274 mm | 8274 mm |
+| Suma numerów | 4685 | 4685 |
+| Połówki | 6.5 i 7.5 | 6.5 i 7.5 |
+| Przeczytane / z okładką / z polem `note` | 283 / 130 / 69 | 283 / 130 / 69 |
+
+- Kopia sprzed migracji (do wycofania, zachować): `backup-2026-12-16-1933.json`.
+- Pierwsza kopia v2: `backup-2026-12-16-1939.json`, bez różnic względem bazy.
 
 ## Przerwanie i wycofanie
 

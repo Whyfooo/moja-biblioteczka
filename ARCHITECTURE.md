@@ -91,9 +91,9 @@ Każda wartość z bazy, formularza lub zewnętrznego API jest niezaufana. Zabez
 
 ## Model danych (Firestore), wersja 2
 
-**Do fazy B baza jest w v1.** Strony mapują dokumenty po odczycie (`seriesToV2`, `volumeToV2`), więc reszta kodu zna tylko v2
+**Baza jest w v2 od 16.12.2026.** Do fazy C strony nadal mapują dokumenty po odczycie (`seriesToV2`, `volumeToV2`), więc reszta kodu zna tylko v2
 (`index.html` mapuje tylko tomy, a `stats.html` nic, bo nie używają innych zmienionych pól).
-W v1 grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowych pól, a tomy 6.5 i 7.5 są zapisane jako 65 i 75.
+W v1 (kopie sprzed migracji) grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowych pól, a tomy 6.5 i 7.5 są zapisane jako 65 i 75.
 
 **`series/{autoId}`**
 

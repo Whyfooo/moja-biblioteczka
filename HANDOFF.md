@@ -1,6 +1,6 @@
 # HANDOFF: Moja Biblioteczka
 
-Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
+Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
 
 ## Stan
 
@@ -15,9 +15,9 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `ce7ecae`). Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
 | Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | **zrobione 15.12.2026**: 103 serie, 608 tomów, 0 sierot, 0 różnic względem kopii sprzed testu |
 | Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione i wypchnięte przez właściciela (`origin/main` = `5d8402b`) |
-| Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione lokalnie 15.12.2026, **czeka na push właściciela** |
-| Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | do zrobienia przez właściciela, najwcześniej godzinę po pushu fazy A |
-| Etap 2, faza C: usunięcie obsługi v1 z kodu stron | później, co najmniej tydzień po fazie B |
+| Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
+| Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
+| Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
@@ -33,7 +33,7 @@ Stan na 15.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   `--approve-updates` przy `--save-plan` zatwierdza od razu wszystkie zmiany pól (wycofanie migracji), ale nie tworzenie ani usuwanie.
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
 - Migracja do v2: `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
-  Na produkcji jeszcze nieużyta. Kolejność kroków: „Etap 2” niżej.
+  `--apply` użyte raz na produkcji 16.12.2026 (711 zmian). Wynik: „Etap 2” niżej.
 - Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
@@ -93,7 +93,7 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 - 478 tomów bez `coverUrl`.
 - Typy w bazie: `manga`, `light novel`, `special`. Języki: `PL`, `EN`.
 - **Bleach tom 71 jest prawdziwy** (seria ma tomy 1–3 i 71). To nie literówka i nie zapis połówkowy.
-- **Oregairu (My Youth Romantic Comedy Is Wrong, As I Expected):** w bazie są tomy 1–14 oraz `65` i `75` (= 6.5 i 7.5).
+- **Oregairu (My Youth Romantic Comedy Is Wrong, As I Expected):** w bazie są tomy 1–14 oraz `65` i `75` (= 6.5 i 7.5, poprawione w bazie 16.12.2026).
   Tomów 10.5 i 14.5 celowo nie ma w bazie (właściciel ich wtedy nie miał). Okładki `covers/oregairu_105` i `_145` czekają na dodanie tych tomów.
   **Przy dodawaniu zapisać numer jako 10.5 / 14.5, nie 105 / 145.** Można od v1.8.
 
@@ -188,7 +188,12 @@ nie wysyła `drop` po ruchu myszy (tak samo w starej wersji). Z prawdziwym Fireb
 
 Specyfikacja, decyzje D1–D6 i lista połówek: `docs/ETAP-2.md`. Schemat: ARCHITECTURE.md, „Model danych”.
 
-**Faza B, robi właściciel:**
+**Wynik fazy B (16.12.2026):** zmigrowano 711 z 711 dokumentów (103 serie, 608 tomów), ponowny dry-run: 0 zmian, 711 pominiętych, 0 problemów.
+- Suma grubości 8274 mm bez zmian, suma numerów 4811 → 4685 (tylko Oregairu 65 → 6.5 i 75 → 7.5). Przeczytane, okładki i `note` bez zmian.
+- **Kopia sprzed migracji: `backups/backup-2026-12-16-1933.json`. Nie usuwać, to kopia do wycofania.**
+- Pierwsza kopia v2: `backups/backup-2026-12-16-1939.json`, zgodna z bazą (0 różnic).
+
+**Faza B, wykonane kroki:**
 1. Zamknąć wszystkie stare karty panelu (stary kod obciąłby 6.5 do 6).
 2. `npm run backup` i zapisać nazwę pliku. To kopia do wycofania.
 3. `node scripts/migrate-v2.mjs`: 711 zmian (mniej, jeśli coś edytowano po fazie A), 0 problemów. Zmian numeru 2, chyba że te tomy już zapisano w panelu.
@@ -196,7 +201,7 @@ Specyfikacja, decyzje D1–D6 i lista połówek: `docs/ETAP-2.md`. Schemat: ARCH
 
 **Przerwanie:** strona działa, bo czyta oba formaty. Nowy `npm run backup` i znowu `--apply`; skrypt weźmie tylko resztę.
 
-**Wycofanie** (`KOPIA` = plik sprzed migracji). Cofa też późniejsze edycje tych dokumentów, więc najpierw przejrzeć plan:
+**Wycofanie** (`KOPIA` = `backups/backup-2026-12-16-1933.json`). Cofa też późniejsze edycje tych dokumentów, więc najpierw przejrzeć plan:
 1. `npm run backup`
 2. `node scripts/restore-diff.mjs --backup KOPIA --save-plan tmp/rollback.json --approve-updates`
 3. `node scripts/restore-diff.mjs --backup KOPIA --plan tmp/rollback.json`, a po sprawdzeniu to samo z `--apply`.
@@ -208,10 +213,10 @@ Decyzje techniczne:
 - Pola liczbowe w panelu są tekstowe (`inputmode`). Pole `type="number"` potrafi oddać pusty tekst zamiast „12,5” i wartość po cichu by zniknęła.
 - `parseBulkVolumes` zwraca grubość nadal pod kluczem `width`, bo stary `admin.html` z cache może go czytać. Zmienić w fazie C.
 - `deleteField` jest w osobnym `js/deletefield.js` z powodu cache Pages (ARCHITECTURE, „Pułapki”).
-- Przed migracją tabela tomów w panelu pokazuje 6.5 i 7.5 na końcu serii, bo sortuje ją baza.
 
 Sprawdzone: testy, próba migracji na kopii i dry-run na żywej bazie, panel i regały w Firefoksie na atrapie, `index.html` i `stats.html`
-na prawdziwej bazie (tylko odczyt). **Niesprawdzone:** prawdziwy zapis v2 do Firestore z panelu i ze skryptu.
+na prawdziwej bazie (tylko odczyt). Zapis ze skryptu potwierdziła migracja 16.12.2026.
+**Bez potwierdzenia w tym pliku:** prawdziwy zapis v2 z panelu i wygląd stron po migracji (lista w `docs/ETAP-2.md`).
 
 **Do zmierzenia przez właściciela (D5):** Wotakoi 1, Elden Ring 1, Ostatni Elf 1–2, Bocchi the Rock 1–2, Higehiro 1, 2 i 5, Oregairu 2.
 
@@ -227,7 +232,6 @@ na prawdziwej bazie (tylko odczyt). **Niesprawdzone:** prawdziwy zapis v2 do Fir
 
 ## Znane problemy (szczegóły w `AUDIT.md`, sekcja 4)
 
-- **Numeracja tomów połówkowych** (`65`/`75` zamiast 6.5/7.5) zostaje w bazie do fazy B. Strony v1.8 pokazują ją już poprawnie.
 - Rozmyte tło okładki w popupie nigdy się nie pokazuje: `openPopup` ustawia `backgroundImage`, a następna linia (`background = ''`) je kasuje. Zostawione, bo naprawa zmienia wygląd.
 - **S3:** reguły nie walidują kształtu dokumentów.
 - **S4:** nie wiadomo, czy `apiKey` jest ograniczony do domeny.
@@ -244,8 +248,8 @@ na prawdziwej bazie (tylko odczyt). **Niesprawdzone:** prawdziwy zapis v2 do Fir
 ## Co dalej (kolejność z AUDIT, sekcja 6)
 
 1. (opcjonalnie) ograniczyć `apiKey` do domeny w Google Cloud Console.
-2. Etap 2: push fazy A, sprawdzenie na serii TEST (lista w `docs/ETAP-2.md`), faza B. Dopiero potem faza C.
-3. Dodać tomy Oregairu 10.5 i 14.5 (po pushu fazy A, numery z kropką), okładki już są w `covers/`.
+2. Etap 2: sprawdzenie stron po migracji (lista w `docs/ETAP-2.md`), potem faza C, nie wcześniej niż 23.12.2026.
+3. Dodać tomy Oregairu 10.5 i 14.5 (numery z kropką), okładki już są w `covers/`.
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
@@ -285,4 +289,5 @@ na prawdziwej bazie (tylko odczyt). **Niesprawdzone:** prawdziwy zapis v2 do Fir
 | `02a7615` | 15.12.2026 | 2: `scripts/migrate-v2.mjs` |
 | `b60938b` | 15.12.2026 | 2: `index.html` czyta v1 i v2, v1.8 |
 | `abc8928` | 15.12.2026 | 2: `admin.html` na v2, nowe pola w oknach edycji |
-| (ten commit) | 15.12.2026 | Dokumenty po fazie A |
+| `95784c8` | 15.12.2026 | Dokumenty po fazie A |
+| (ten commit) | 16.12.2026 | Dokumenty po fazie B (migracja bazy do v2) |
