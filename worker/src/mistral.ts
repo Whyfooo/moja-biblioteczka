@@ -1,5 +1,6 @@
 import type { ImageType } from "./image.ts";
 import { parseScanResult, type ScanResult } from "./result.ts";
+import { UpstreamError } from "./upstream.ts";
 
 const MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions";
 const TIMEOUT_MS = 30_000;
@@ -32,8 +33,6 @@ const SCHEMA = {
   required: ["title", "volume", "publisher", "isbns", "barcodeIsbn", "confidence"],
   additionalProperties: false,
 };
-
-export class UpstreamError extends Error {}
 
 export async function scanCover(
   apiKey: string,

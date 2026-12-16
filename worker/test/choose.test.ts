@@ -1,0 +1,89 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fetchRecords, type BnRecord } from "../src/bn.ts";
+import { chooseIsbn, classify } from "../src/choose.ts";
+import { fakeBn } from "./helpers.ts";
+
+const A = "9788365229939";
+const B = "9788380012080";
+
+let nextId = 1;
+function rec(isbns: string[], extra: Partial<BnRecord> = {}): BnRecord {
+  return {
+    id: `r${nextId++}`, series: "S", volume: null, volumeTitle: null, publisher: "P", year: 2020, pages: 100, heightMm: 190,
+    isbns: isbns.map((isbn) => ({ isbn, series: false })), ...extra,
+  };
+}
+const pick = (found: Record<string, BnRecord[]>, barcode: string | null = null) => {
+  const { chosen, reason } = chooseIsbn(Object.entries(found).map(([isbn, records]) => ({ isbn, records })), barcode);
+  return [chosen, reason];
+};
+
+test("real records: series ISBN vs volume ISBN", async () => {
+  const kind = async (isbn: string) => classify(isbn, await fetchRecords(isbn, fakeBn()));
+  assert.equal(await kind("9788365229878"), "series"); // Zerowa Maria
+  assert.equal(await kind("9788374711678"), "series"); // Bleach
+  assert.equal(await kind("9788389505132"), "series"); // Chobits, catalogued as ISBN-10
+  assert.equal(await kind("9788365229939"), "volume");
+  assert.equal(await kind("9788374716710"), "volume");
+  assert.equal(await kind("9788389505149"), "volume");
+  assert.equal(await kind("9781975324193"), "none");
+});
+
+test("a series ISBN is recognised by its note even when only one volume is out", () => {
+  assert.equal(classify(A, [rec([], { volume: 1, isbns: [{ isbn: A, series: true }, { isbn: B, series: false }] })]), "series");
+});
+
+test("exactly one volume ISBN wins, whatever the barcode says", () => {
+  assert.deepEqual(pick({ [A]: [rec([A], { volume: 6 })], [B]: [] }, B), [A, "single-volume"]);
+  assert.deepEqual(pick({ [A]: [rec([A], { volume: 6 })], [B]: [rec([B])] }, B), [A, "single-volume"]);
+});
+
+test("two ISBNs of one record: barcode decides, otherwise nothing", () => {
+  const r = rec([A, B], { volume: 1 });
+  assert.deepEqual(pick({ [A]: [r], [B]: [r] }, B), [B, "barcode"]);
+  assert.deepEqual(pick({ [A]: [r], [B]: [r] }), [null, "same-record"]);
+});
+
+test("two different volumes: nothing chosen, even with a barcode hint", () => {
+  assert.deepEqual(pick({ [A]: [rec([A], { volume: 1 })], [B]: [rec([B], { volume: 2 })] }, A), [null, "different-books"]);
+});
+
+test("no volume number: a single unnumbered record wins", () => {
+  assert.deepEqual(pick({ [A]: [rec([A])], [B]: [] }), [A, "single-unnumbered"]);
+  assert.deepEqual(pick({ [A]: [rec([A])], [B]: [rec([B])] }), [null, "different-books"]);
+});
+
+test("series only, also next to an unknown number; nothing known at all", () => {
+  const series = [rec([A], { volume: 1 }), rec([A], { volume: 2 })];
+  assert.deepEqual(pick({ [A]: series }), [null, "series-only"]);
+  assert.deepEqual(pick({ [A]: series, [B]: [] }, B), [null, "series-only"]);
+  assert.deepEqual(pick({ [A]: [], [B]: [] }, B), [null, "not-found"]);
+});
+
+test("unnumbered records with different titles share a series ISBN", () => {
+  assert.equal(classify(A, [rec([A], { series: "X" }), rec([A], { series: "Y" })]), "series");
+});
+
+test("several records of one volume: data from the newest", () => {
+  const records = [rec([A], { volume: 3, year: 2010, pages: 1 }), rec([A], { volume: 3, year: 2018, pages: 2 }), rec([A], { year: 2020, pages: 3 })];
+  const { chosen, results } = chooseIsbn([{ isbn: A, records }], null);
+  assert.equal(chosen, A);
+  assert.equal(results[0].kind === "volume" && results[0].record.pages, 2);
+});
+
+test("shape: height source, short series record, null record", () => {
+  const r = chooseIsbn(
+    [
+      { isbn: A, records: [rec([A], { volume: 1, heightMm: null })] },
+      { isbn: B, records: [rec([B], { volume: 1 }), rec([B], { volume: 2 })] },
+      { isbn: "9781975324193", records: [] },
+    ],
+    null,
+  );
+  assert.deepEqual(r.results, [
+    { isbn: A, kind: "volume", record: { series: "S", volume: 1, volumeTitle: null, publisher: "P", year: 2020, pages: 100, heightMm: null, heightSource: null } },
+    { isbn: B, kind: "series", record: { series: "S", publisher: "P" } },
+    { isbn: "9781975324193", kind: "none", record: null },
+  ]);
+});

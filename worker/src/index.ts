@@ -2,7 +2,8 @@ import { verifyOwner } from "./auth.ts";
 import { corsHeaders, parseAllowedOrigins } from "./cors.ts";
 import type { Env } from "./env.ts";
 import { MAX_IMAGE_BYTES, matchesSignature, parseImageType, readLimited, toBase64 } from "./image.ts";
-import { scanCover, UpstreamError } from "./mistral.ts";
+import { scanCover } from "./mistral.ts";
+import { UpstreamError } from "./upstream.ts";
 
 function json(status: number, body: unknown, cors: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {

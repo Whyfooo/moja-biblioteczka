@@ -33,3 +33,13 @@ export function cleanIsbn(value: unknown): string | null {
   const digits = `978${d.slice(0, 9)}`;
   return digits + isbn13CheckDigit(digits);
 }
+
+/** The old 10-digit form; null for 979 numbers, which have none. */
+export function isbn10From13(isbn: string): string | null {
+  if (!isbn.startsWith("978")) return null;
+  const digits = isbn.slice(3, 12);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(digits[i]) * (10 - i);
+  const check = (11 - (sum % 11)) % 11;
+  return digits + (check === 10 ? "X" : check);
+}
