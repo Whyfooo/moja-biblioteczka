@@ -10,7 +10,12 @@ Return a JSON object with:
 - "title": the series title as printed (without the volume number), or null.
 - "volume": the volume number as a number, or null. Half volumes such as "10.5" must be returned as 10.5.
 - "publisher": the publisher name as printed (logo text counts), or null.
-- "isbn": the ISBN digits if an ISBN or barcode number is legible, or null.
+- "isbns": an array with every ISBN visible in the photo (empty if none). There can be several: the ISBN of the
+  whole series, the ISBN of the volume printed as text, and the number under the barcode.
+  Copy each number digit by digit exactly as printed. Never correct or complete a number, even if its check digit
+  looks wrong. Numbers that differ by a single digit are separate entries. Ignore the price and the short 2 or 5
+  digit add-on code next to the barcode.
+- "barcodeIsbn": the number printed under the barcode (also listed in "isbns"), or null if it is not legible.
 - "confidence": your overall confidence from 0 to 1 that the fields you filled are correct.
 Use null for anything that is not clearly readable.`;
 
@@ -20,10 +25,11 @@ const SCHEMA = {
     title: { type: ["string", "null"] },
     volume: { type: ["number", "null"] },
     publisher: { type: ["string", "null"] },
-    isbn: { type: ["string", "null"] },
+    isbns: { type: "array", items: { type: "string" } },
+    barcodeIsbn: { type: ["string", "null"] },
     confidence: { type: ["number", "null"] },
   },
-  required: ["title", "volume", "publisher", "isbn", "confidence"],
+  required: ["title", "volume", "publisher", "isbns", "barcodeIsbn", "confidence"],
   additionalProperties: false,
 };
 
@@ -44,7 +50,7 @@ export async function scanCover(
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_tokens: 300,
+        max_tokens: 500,
         response_format: {
           type: "json_schema",
           json_schema: { name: "cover_scan", schema: SCHEMA, strict: true },

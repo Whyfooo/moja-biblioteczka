@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanIsbn, parseScanResult } from "../src/result.ts";
+import { parseScanResult } from "../src/result.ts";
 
 test("valid answer passes through, half volumes kept", () => {
   const r = parseScanResult(
-    JSON.stringify({ title: "Oregairu", volume: 10.5, publisher: "Yen On", isbn: "978-0-316-31229-5", confidence: 0.9 }),
+    JSON.stringify({ title: "Oregairu", volume: 10.5, publisher: "Yen On", isbns: ["978-0-316-31229-5"], barcodeIsbn: null, confidence: 0.9 }),
   );
-  assert.deepEqual(r, { title: "Oregairu", volume: 10.5, publisher: "Yen On", isbn: "9780316312295", confidence: 0.9 });
+  assert.deepEqual(r, { title: "Oregairu", volume: 10.5, publisher: "Yen On", isbns: ["9780316312295"], isbnsRead: 1, barcodeIsbn: null, confidence: 0.9 });
 });
 
 test("non-JSON or non-object answers are rejected", () => {
@@ -18,9 +18,9 @@ test("non-JSON or non-object answers are rejected", () => {
 
 test("bad fields become null, extra fields dropped", () => {
   const r = parseScanResult(
-    JSON.stringify({ title: "  ", volume: -3, publisher: 42, isbn: "1234567890123", confidence: "high", evil: "<script>" }),
+    JSON.stringify({ title: "  ", volume: -3, publisher: 42, isbns: "1234567890123", barcodeIsbn: 5, confidence: "high", evil: "<script>" }),
   );
-  assert.deepEqual(r, { title: null, volume: null, publisher: null, isbn: null, confidence: null });
+  assert.deepEqual(r, { title: null, volume: null, publisher: null, isbns: [], isbnsRead: 0, barcodeIsbn: null, confidence: null });
 });
 
 test("volume: strings and commas accepted, odd fractions rejected", () => {
@@ -42,11 +42,40 @@ test("text is trimmed, control chars removed, overlong text dropped", () => {
   assert.equal(parseScanResult(JSON.stringify({ title: "x".repeat(201) }))?.title, null);
 });
 
-test("ISBN checksum and normalisation", () => {
-  assert.equal(cleanIsbn("ISBN 978-83-7471-123-?"), null);
-  assert.equal(cleanIsbn("ISBN-13: 978-0-306-40615-7"), "9780306406157");
-  assert.equal(cleanIsbn("978-0-306-40615-8"), null);
-  assert.equal(cleanIsbn("0-8044-2957-x"), "080442957X");
-  assert.equal(cleanIsbn("0-8044-2957-5"), null);
-  assert.equal(cleanIsbn(9780306406157), null);
+const isbnsOf = (isbns: unknown, barcodeIsbn: unknown = null) => {
+  const r = parseScanResult(JSON.stringify({ isbns, barcodeIsbn }));
+  assert.ok(r);
+  return { isbns: r.isbns, isbnsRead: r.isbnsRead, barcodeIsbn: r.barcodeIsbn };
+};
+
+test("several ISBNs: invalid ones are dropped but counted (Zerowa Maria 6)", () => {
+  assert.deepEqual(isbnsOf(["978-83-65229-87-8", "978-83-65229-93-3", "9788365229939"], "9788365229939"), {
+    isbns: ["9788365229878", "9788365229939"],
+    isbnsRead: 3,
+    barcodeIsbn: "9788365229939",
+  });
+});
+
+test("the same number in two notations counts once, also as ISBN-10", () => {
+  assert.deepEqual(isbnsOf(["0-306-40615-2", "978-0-306-40615-7"], "9780306406157"), {
+    isbns: ["9780306406157"],
+    isbnsRead: 1,
+    barcodeIsbn: "9780306406157",
+  });
+});
+
+test("barcode number missing from the list is added, an invalid one is only counted", () => {
+  assert.deepEqual(isbnsOf([], "9788365229939"), { isbns: ["9788365229939"], isbnsRead: 1, barcodeIsbn: "9788365229939" });
+  assert.deepEqual(isbnsOf([], "9788365229933"), { isbns: [], isbnsRead: 1, barcodeIsbn: null });
+});
+
+test("entries without digits or of another type are ignored", () => {
+  assert.deepEqual(isbnsOf(["", "ISBN", null, 9788365229939, {}]), { isbns: [], isbnsRead: 0, barcodeIsbn: null });
+});
+
+test("at most 5 ISBNs, the barcode number always among them", () => {
+  const many = ["9788365229878", "9788365229885", "9788365229892", "9788365229908", "9788365229915", "9788365229922"];
+  const r = isbnsOf(many, "9788365229922");
+  assert.deepEqual(r.isbns, [...many.slice(0, 4), "9788365229922"]);
+  assert.equal(r.isbnsRead, 6);
 });

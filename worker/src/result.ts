@@ -1,8 +1,15 @@
+import { cleanIsbn, compactIsbn, MAX_ISBNS } from "./isbn.ts";
+
 export interface ScanResult {
   title: string | null;
   volume: number | null;
   publisher: string | null;
-  isbn: string | null;
+  /** Valid ISBNs seen in the photo, 13 digits each, no duplicates. */
+  isbns: string[];
+  /** How many different numbers the model read, including the invalid ones. */
+  isbnsRead: number;
+  /** The number under the barcode according to the model: a hint, not a certainty. */
+  barcodeIsbn: string | null;
   confidence: number | null;
 }
 
@@ -23,25 +30,26 @@ function cleanVolume(value: unknown): number | null {
   return n;
 }
 
-function isbn10Valid(d: string): boolean {
-  let sum = 0;
-  for (let i = 0; i < 10; i++) sum += (d[i] === "X" ? 10 : Number(d[i])) * (10 - i);
-  return sum % 11 === 0;
-}
-
-function isbn13Valid(d: string): boolean {
-  let sum = 0;
-  for (let i = 0; i < 13; i++) sum += Number(d[i]) * (i % 2 === 0 ? 1 : 3);
-  return sum % 10 === 0;
-}
-
-/** Normalised ISBN (digits only, uppercase X) when the checksum is valid; otherwise null. */
-export function cleanIsbn(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const d = value.toUpperCase().replace(/^ISBN(-1[03])?:?/, "").replace(/[\s-]/g, "");
-  if (/^\d{13}$/.test(d)) return isbn13Valid(d) ? d : null;
-  if (/^\d{9}[\dX]$/.test(d)) return isbn10Valid(d) ? d : null;
-  return null;
+function cleanIsbns(list: unknown, barcode: unknown): Pick<ScanResult, "isbns" | "isbnsRead" | "barcodeIsbn"> {
+  const barcodeIsbn = cleanIsbn(barcode);
+  // An invalid number is counted by its raw digits, a valid one by its 13-digit form.
+  const read = new Set<string>();
+  const isbns = new Set<string>();
+  for (const value of [...(Array.isArray(list) ? list : []), barcode]) {
+    if (typeof value !== "string") continue;
+    const isbn = cleanIsbn(value);
+    const key = isbn ?? compactIsbn(value);
+    if (!/\d/.test(key)) continue;
+    read.add(key);
+    if (isbn) isbns.add(isbn);
+  }
+  // When the list has to be cut, the barcode number is never the one dropped.
+  const ordered = [...isbns];
+  const kept =
+    barcodeIsbn && ordered.indexOf(barcodeIsbn) >= MAX_ISBNS
+      ? [...ordered.slice(0, MAX_ISBNS - 1), barcodeIsbn]
+      : ordered.slice(0, MAX_ISBNS);
+  return { isbns: kept, isbnsRead: read.size, barcodeIsbn };
 }
 
 function cleanConfidence(value: unknown): number | null {
@@ -67,7 +75,7 @@ export function parseScanResult(raw: unknown): ScanResult | null {
     title: cleanText(o.title),
     volume: cleanVolume(o.volume),
     publisher: cleanText(o.publisher),
-    isbn: cleanIsbn(o.isbn),
+    ...cleanIsbns(o.isbns, o.barcodeIsbn),
     confidence: cleanConfidence(o.confidence),
   };
 }
