@@ -1,6 +1,6 @@
 # Architektura: Moja Biblioteczka
 
-Stan na 15.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
+Stan na 16.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
 
 ## Struktura plików
 
@@ -29,7 +29,7 @@ Stan na 15.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |
 | `backups/`, `tmp/`, `AUDIT.md` | Lokalne, w `.gitignore`. |
-| `worker/` | Cloudflare Worker `POST /scan`: zdjęcie okładki → Mistral → `{title, volume, publisher, isbn, confidence}`. Osobny `package.json`. Strona jeszcze go nie używa. Opis API w `worker/README.md`. |
+| `worker/` | Cloudflare Worker: `POST /scan` (zdjęcie okładki → Mistral → tytuł, tom, wydawca, lista ISBN-ów) i `POST /lookup` (ISBN-y → Biblioteka Narodowa → dane i wybrany ISBN). Osobny `package.json`. Strona jeszcze go nie używa. Opis API w `worker/README.md`. |
 
 Każda strona HTML zawiera własny CSS, HTML i JS (`<script type="module">`). Wspólny kod
 jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym pliku.
@@ -46,31 +46,49 @@ jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym
 `admin.html` i `stats.html` też czytają całe kolekcje i rysują przez `innerHTML`. Admin po każdej zmianie czyta wszystko od nowa.
 Lista tomów w adminie używa `orderBy('seriesId'), orderBy('volNumber')`, co wymaga indeksu złożonego.
 
-## Worker skanera (`worker/`)
+## Worker: skaner i dane z BN (`worker/`)
 
 Moduły w `worker/src/`:
 
 | Plik | Rola |
 |---|---|
-| `index.ts` | `handle()`: routing, kolejność kontroli, mapowanie błędów na kody HTTP. `deps` pozwala w testach podmienić weryfikację tokena i `fetch`. |
+| `index.ts` | `handle()`: kolejność kontroli wspólna dla endpointów. Każdy endpoint to wpis w `ENDPOINTS` (limit, typ treści, `run`) i sam mapuje swoje błędy na kody HTTP. `deps` pozwala w testach podmienić weryfikację tokena i `fetch`. |
 | `cors.ts` | Lista `ALLOWED_ORIGINS` i nagłówki CORS (tylko dla dokładnie pasującego originu). |
 | `auth.ts` | `verifyOwner()`: Firebase ID token przez `jose` (RS256, klucze JWK Google securetoken, `iss`, `aud`, `exp`, `sub == OWNER_UID`). |
 | `image.ts` | Typ z `Content-Type`, sygnatura bajtów, czytanie z limitem 2 MB, base64. |
 | `mistral.ts` | Jedno zapytanie do `chat/completions` z `response_format: json_schema` (strict). |
 | `result.ts` | Walidacja odpowiedzi modelu. Złe pola zamienia na `null`, a odpowiedź, która nie jest obiektem JSON, odrzuca. |
+| `isbn.ts` | Suma kontrolna, prefiks 978/979, zamiana ISBN-10 ↔ 13. Odpowiednik `parseIsbn` z `js/inputs.js` (Worker nie importuje z `js/`). |
+| `lookup.ts` | Walidacja treści `/lookup` i złożenie całości: zapytania do BN, potem wybór. |
+| `bn.ts` | Zapytania do BN i odczyt rekordów MARC, czyszczenie tekstów. |
+| `choose.ts` | Czysta logika: czym jest ISBN (`classify`) i który wybrać (`chooseIsbn`). |
+| `upstream.ts` | `UpstreamError`: błąd usługi zewnętrznej, w komunikacie tylko nazwa usługi i rodzaj błędu. |
 
-Kolejność w `handle()`: origin spoza listy → 403 bez CORS; ścieżka/metoda; `OPTIONS` → 204; **nagłówki
+Kolejność w `handle()`: origin spoza listy → 403 bez CORS; ścieżka; `OPTIONS` → 204; metoda; **nagłówki
 `Content-Length` (413) i `Content-Type` (415) przed tokenem** (nie zdradzają niczego, a duży plik odpada bez
-weryfikacji); token (401/403); czytanie treści z limitem (413) i sprawdzenie sygnatury (415); Mistral (502).
+weryfikacji); token (401/403); czytanie treści z limitem (413); endpoint: sprawdzenie treści (`/scan` 415, `/lookup` 400)
+i usługa zewnętrzna (502).
+
+**ISBN serii a ISBN tomu.** Rekord każdego tomu w BN zawiera też ISBN serii, więc zapytanie o ISBN serii zwraca wszystkie tomy,
+każdy z numerem. Sam numer tomu w rekordzie niczego nie dowodzi. ISBN tomu to taki, którego rekordy wskazują jeden numer
+tomu i który nie ma w polu 020 dopisku „seria” lub „całość”. Tabela wyników: `worker/README.md`.
+
+**Pola z MARC:** 245 `$n` to numer tomu, a 245 `$a` seria. Gdy 245 nie ma `$n`, numer i seria są w 490 `$v`/`$a`, a 245 `$a` to tytuł tomu
+(Bleach). Zakres w `$n` (`T. 1-2`) daje `null` i nie sięga do 490.
 
 Niezmienniki Workera:
-- Nigdy nie logować tokenów, klucza, obrazów ani treści odpowiedzi Mistrala (w logach tylko kod HTTP).
+- Nigdy nie logować tokenów, klucza, obrazów ani treści odpowiedzi Mistrala i BN (w logach tylko kod HTTP lub rodzaj błędu).
+- BN jest pytana dopiero po sprawdzeniu tokena i tylko o numery z poprawną sumą. Worker nie może być otwartym pośrednikiem.
+- BN nie przelicza ISBN-10 na 13, a książki sprzed 2007 mają w niej stary numer. Dlatego każdy numer 978 jest sprawdzany w obu formach.
+- Błąd jednego zapytania do BN to 502 dla całości, bo brakująca odpowiedź mogłaby wskazać zły ISBN.
+- `chosen` i `barcodeIsbn` to propozycje. Zapis zatwierdza właściciel w panelu.
+- Darmowy plan Cloudflare: 50 zapytań wychodzących na wywołanie, 6 naraz. `/lookup` robi najwyżej 10.
 - Odpowiedzi błędów są ogólne. Szczegóły zostają w kodzie statusu.
 - `OWNER_UID` i `FIREBASE_PROJECT_ID` w `wrangler.toml` muszą się zgadzać z `firestore.rules` i `js/config.js`.
-- Klient nie dostaje surowej odpowiedzi modelu, tylko wynik `parseScanResult`. Dane z Workera to nadal dane
+- Klient nie dostaje surowej odpowiedzi modelu, tylko wynik `parseScanResult` albo oczyszczone pola z BN. Dane z Workera to nadal dane
   z zewnątrz: przy integracji z panelem obowiązują te same zasady co dla danych z bazy (niżej, „Bezpieczne renderowanie”).
 
-Jak dodać endpoint: nowa gałąź w `handle()` przed `/scan`, ta sama kolejność (CORS → auth → wejście), test w `worker/test/`.
+Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, limit, typ i token sprawdza wspólne `handle()`), test w `worker/test/`.
 
 ## Bezpieczne renderowanie
 

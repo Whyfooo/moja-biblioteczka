@@ -1,18 +1,36 @@
-# Worker: skaner okładek (Mistral)
+# Worker: skaner okładek (Mistral) i dane z Biblioteki Narodowej
 
-Cloudflare Worker `moja-biblioteczka-scan`. Przyjmuje zdjęcie okładki od zalogowanego właściciela, wysyła je
-do modelu wizyjnego Mistrala i zwraca rozpoznane dane. Strona go jeszcze nie używa (integracja z panelem to osobny etap).
+Cloudflare Worker `moja-biblioteczka-scan`, tylko dla zalogowanego właściciela. `/scan` odczytuje zdjęcie okładki modelem
+wizyjnym Mistrala, a `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu.
+Strona go jeszcze nie używa (integracja z panelem to osobny etap).
 
 ## API
 
+Wspólne: nagłówek `Authorization: Bearer <Firebase ID token właściciela>`, błędy jako `{ "error": "..." }` bez szczegółów.
+
+| Kod | Kiedy |
+|---|---|
+| 400 | `/lookup`: zły JSON, 0 lub więcej niż 5 numerów, numer ze złą sumą kontrolną |
+| 401 / 403 | brak lub zły token / token innego użytkownika albo origin spoza listy |
+| 404 / 405 | inna ścieżka / metoda |
+| 413 / 415 | za duża treść / zły typ (w `/scan` także bajty niezgodne z typem) |
+| 500 | `/scan`: brak klucza Mistrala |
+| 502 | błąd lub timeout Mistrala (30 s) albo BN (10 s) |
+
 `POST /scan`
 
-- Nagłówki: `Authorization: Bearer <Firebase ID token właściciela>`, `Content-Type: image/jpeg | image/png | image/webp`.
+- Nagłówek `Content-Type: image/jpeg | image/png | image/webp`.
 - Treść: surowe bajty obrazu (nie multipart, nie base64), maks. 2 MB.
-- Odpowiedź 200: `{ "title": string|null, "volume": number|null, "publisher": string|null, "isbn": string|null, "confidence": number|null }`.
-  `volume` może być połówką (10.5). `isbn` to same cyfry (i ewentualnie `X`) z poprawną sumą kontrolną. `confidence` to wartość 0–1.
-- Błędy (`{ "error": "..." }` bez szczegółów): 401 brak lub zły token, 403 token innego użytkownika albo origin spoza listy,
-  404/405 inna ścieżka lub metoda, 413 za duży plik, 415 zły typ lub bajty niezgodne z typem, 500 brak klucza, 502 błąd Mistrala.
+- Odpowiedź 200:
+
+| Pole | Znaczenie |
+|---|---|
+| `title`, `publisher` | tekst albo `null` |
+| `volume` | liczba, także połówka (10.5), albo `null` |
+| `isbns` | wszystkie poprawne ISBN-y ze zdjęcia: 13 cyfr, bez powtórzeń, najwyżej 5. Tylko prefiks 978/979, ISBN-10 jest zamieniany na 13 |
+| `isbnsRead` | ile różnych numerów odczytał model, razem z błędnymi („odczytano 3, poprawne 2”) |
+| `barcodeIsbn` | numer spod kodu kreskowego według modelu albo `null`. Tylko wskazówka |
+| `confidence` | 0–1 albo `null` |
 
 Przykład z przeglądarki (strona z dozwolonego originu):
 
@@ -23,6 +41,35 @@ const res = await fetch(WORKER_URL + "/scan", {
   body: file,
 });
 ```
+
+`POST /lookup`
+
+- Nagłówek `Content-Type: application/json`, treść do 1 KB: `{ "isbns": ["9788365229878", "9788365229939"], "barcodeIsbn": "9788365229939" }`.
+  Od 1 do 5 poprawnych numerów, `barcodeIsbn` jest opcjonalne. Pustej listy ze skanu nie wysyłać, bo to 400.
+- Odpowiedź 200:
+
+```json
+{ "chosen": "9788365229939", "reason": "single-volume",
+  "results": [
+    { "isbn": "9788365229878", "kind": "series", "record": { "series": "Zerowa Maria i puste pudełko", "publisher": "Waneko" } },
+    { "isbn": "9788365229939", "kind": "volume", "record": {
+        "series": "Zerowa Maria i puste pudełko", "volume": 6, "volumeTitle": null, "publisher": "Waneko",
+        "year": 2016, "pages": 162, "heightMm": 200, "heightSource": "bn" } } ] }
+```
+
+- `kind`: `volume` (tom z numerem), `series` (ISBN całej serii), `unnumbered` (rekord bez numeru tomu), `none` (nie ma w BN, `record` to `null`).
+- `heightMm` pochodzi z pełnych centymetrów, więc to przybliżenie (`heightSource: "bn"`). Każde pole rekordu poza `heightSource` może być `null`, gdy BN go nie ma albo zapis jest nietypowy.
+- `chosen` to propozycja do zatwierdzenia w panelu. Znaczenie `reason`:
+
+| `reason` | `chosen` | Sytuacja |
+|---|---|---|
+| `single-volume` | jest | dokładnie jeden ISBN tomu |
+| `single-unnumbered` | jest | brak numeru tomu, jeden rekord `unnumbered`; numer wpisać ręcznie |
+| `barcode` | jest | kilka ISBN-ów tego samego rekordu, rozstrzygnął kod kreskowy |
+| `same-record` | `null` | jak wyżej, ale bez wskazówki |
+| `different-books` | `null` | ISBN-y różnych książek, panel musi zapytać |
+| `series-only` | `null` | tylko ISBN serii, ewentualnie obok numerów nieznanych BN (np. świeża premiera) |
+| `not-found` | `null` | BN nie zna żadnego numeru |
 
 ## Konfiguracja
 
@@ -55,4 +102,15 @@ const res = await fetch(WORKER_URL + "/scan", {
    $t = Get-Clipboard
    curl.exe -i -X POST http://127.0.0.1:8787/scan -H "Authorization: Bearer $t" -H "Content-Type: image/jpeg" --data-binary "@okladka.jpg"
    ```
+4. Skan i dane z BN razem (PowerShell, główny katalog repo, token w schowku, w drugim oknie `npm run dev`):
+   ```powershell
+   $u = "http://127.0.0.1:8787"   # po deployu: adres workers.dev
+   $h = @{ Authorization = "Bearer $(Get-Clipboard)" }
+   $s = Invoke-RestMethod "$u/scan" -Method Post -Headers $h -ContentType "image/png" -InFile tmp\zerowa-maria-6.png
+   $s | ConvertTo-Json
+   $b = @{ isbns = @($s.isbns); barcodeIsbn = $s.barcodeIsbn } | ConvertTo-Json
+   Invoke-RestMethod "$u/lookup" -Method Post -Headers $h -ContentType "application/json" -Body $b | ConvertTo-Json -Depth 5
+   ```
+   Oczekiwane dla „Zerowej Marii” 6: `chosen` = `9788365229939`, `volume` = 6.
+
 Tokenu nie wklejaj do czatu, plików ani zgłoszeń.

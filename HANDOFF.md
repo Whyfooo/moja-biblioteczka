@@ -10,8 +10,9 @@ Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: kopia zapasowa (`scripts/backup.mjs`) | zrobione, kopia z 14.12.2026 zweryfikowana |
 | Etap 0: reguły i indeksy w repo | zrobione (tylko odzwierciedlenie konsoli, bez deployu) |
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
-| Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Integracja z panelem: osobny etap, do zrobienia |
-| Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. Wdrożenie: do zrobienia |
+| Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Na produkcji jest wersja sprzed etapu 3 |
+| Etap 3: wszystkie ISBN-y ze skanu, `POST /lookup` z danymi BN i wyborem ISBN-u | kod i testy zrobione 16.12.2026, **bez deployu**. Do zrobienia: test na żywo i deploy (właściciel), potem integracja z panelem |
+| Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. BN wdrożona w kodzie Workera (etap 3), Open Library do zrobienia |
 | Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `ce7ecae`). Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
 | Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | **zrobione 15.12.2026**: 103 serie, 608 tomów, 0 sierot, 0 różnic względem kopii sprzed testu |
 | Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione i wypchnięte przez właściciela (`origin/main` = `5d8402b`) |
@@ -34,7 +35,7 @@ Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
 - Migracja do v2: `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
   `--apply` użyte raz na produkcji 16.12.2026 (711 zmian). Wynik: „Etap 2” niżej.
-- Worker: w `worker/` `npm install`, `npm test` (25 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
+- Worker: w `worker/` `npm install`, `npm test` (61 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
 ## Worker na produkcji
@@ -115,15 +116,15 @@ Strona ładuje Firebase 10.12.0 i Google Fonts z CDN (nie przez npm).
 
 ## Decyzje: metadane po ISBN (właściciel, 15.12.2026)
 
-Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. Nic z tego nie jest jeszcze wdrożone.
+Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. BN i strategia przy skanie są w etapie 3.
 
 - **Biblioteka Narodowa (BN):** przez Workera, bo nie wysyła nagłówków CORS. Nowy endpoint, wymaga tokena właściciela tak jak `/scan`.
 - **Open Library:** z przeglądarki, dla wydań zagranicznych.
 - **e-ISBN: pominięty.** Słabe pokrycie, brak liczby stron i wymiarów.
 - **Google Books: odrzucony.** Wymaga klucza, a regulamin zabrania trwałego zapisu danych.
 - **Strategia przy skanie:** model zwraca **wszystkie** ISBN-y widoczne na zdjęciu. Każdy z prawidłową sumą kontrolną jest
-  sprawdzany w BN i wybierany jest ten, którego rekord ma numer tomu. Dzisiejszy `/scan` zwraca jedno pole `isbn`,
-  więc przy integracji zmieni się jego odpowiedź.
+  sprawdzany w BN. Pierwotna reguła („wygrywa ten, którego rekord ma numer tomu”) okazała się niewystarczająca
+  i została zastąpiona 16.12.2026, patrz „Etap 3”.
 - **Przypadek testowy:** „Zerowa Maria i puste pudełko” 6 ma na okładce trzy numery: ISBN serii, ISBN tekstowy z błędem druku
   (`9788365229933`, zła cyfra kontrolna) i poprawny ISBN pod kodem kreskowym (`9788365229939`). Ma wygrać ostatni.
 - **Wysokość z BN** jest w pełnych cm, prawdopodobnie zaokrąglona w górę. Traktować jako przybliżenie, nie pomiar.
@@ -225,6 +226,28 @@ tomy 6.5 i 7.5, wykryte powtórzenie, odrzucony błędny ISBN. Seria TEST usuni�
 **Faza C, do usunięcia:** gałąź v1 i `HALF_VOLUMES` w `js/schema.js` (skrypt migracji z nich korzysta, więc usunąć go razem z testami),
 `width: deleteField()` w `admin.html`, `js/deletefield.js`, `DEFAULT_SPINE_WIDTH` jako eksport, klucz `width` w `parseBulkVolumes`.
 
+## Etap 3: BN w Workerze i wiele ISBN-ów (16.12.2026)
+
+Plan zatwierdzony przez właściciela. API i tabela wyników: `worker/README.md`. Format danych w Firestore się nie zmienił.
+
+- **Reguła wyboru:** ISBN tomu to taki, którego rekordy w BN wskazują jeden numer tomu i który nie jest opisany jako „seria” lub „całość”.
+  Wygrywa, gdy jest dokładnie jeden. Dwa ISBN-y różnych tomów dają `null`, także przy wskazówce z kodu kreskowego.
+- **Wybór w Workerze** (widzi pełne rekordy, czysta funkcja z testami), **zatwierdzenie w panelu**.
+- **`/scan` zmienił odpowiedź:** zamiast `isbn` są `isbns`, `isbnsRead` i `barcodeIsbn`. Tylko prefiks 978/979, zawsze 13 cyfr.
+- **Dwa zapytania na numer** (ISBN-13 i ISBN-10), bo BN ich nie przelicza, a starsza manga ma tylko stary numer.
+- **Bez cache odpowiedzi BN.** Dokumentacja Cloudflare (16.12.2026) potwierdza działanie Cache API na własnych domenach, o `*.workers.dev`
+  wprost nie mówi, a ograniczenia dla darmowego planu nie podaje. Workers Cache nie obsługuje POST. BN odpowiada w ułamku sekundy, więc zysk byłby mały.
+- **Schemat dla Mistrala** używa listy tekstów, a nie obiektów, bo tylko taki przykład pokazuje jego dokumentacja.
+- **Bez nowych zależności.** Testy korzystają z przyciętych prawdziwych rekordów BN (CC0) w `worker/test/fixtures/bn.json`.
+
+Sprawdzone: testy z atrapą BN i Mistrala, prawdziwa BN, `wrangler dev` (401, 403, preflight). Poprawną odpowiedź `/lookup` w `wrangler dev`
+sprawdzono z podstawionym logowaniem, bez prawdziwego tokena. **Niesprawdzone:** nowy prompt z prawdziwym Mistralem.
+
+Ograniczenia:
+- Numer z pola 490 może dotyczyć serii wydawniczej, a nie mangi. Używany jest tylko, gdy 245 nie ma numeru.
+- Wydania zbiorcze (`T. 1-2`) wychodzą jako `unnumbered`, a nietypowy zapis stron (część „Berserka”) daje `null`.
+- Wydawca jest w zapisie BN („Waneko”, „Wydawnictwo Waneko”), bez ujednolicania z bazą.
+
 ## Propozycje
 
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
@@ -255,7 +278,7 @@ tomy 6.5 i 7.5, wykryte powtórzenie, odrzucony błędny ISBN. Seria TEST usuni�
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Worker: ponowny deploy przez właściciela (nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415), potem integracja skanera z `admin.html` (po naprawie XSS, bo wynik to dane z zewnątrz).
+7. Worker: test na żywo „Zerowej Marii” 6 (komendy w `worker/README.md`), deploy przez właściciela (też nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415), potem integracja `/scan` i `/lookup` z `admin.html` i Open Library dla wydań zagranicznych.
 
 ## Commity
 
@@ -293,4 +316,8 @@ tomy 6.5 i 7.5, wykryte powtórzenie, odrzucony błędny ISBN. Seria TEST usuni�
 | `abc8928` | 15.12.2026 | 2: `admin.html` na v2, nowe pola w oknach edycji |
 | `95784c8` | 15.12.2026 | Dokumenty po fazie A |
 | `bb3c4f5` | 16.12.2026 | Dokumenty po fazie B (migracja bazy do v2) |
-| (ten commit) | 16.12.2026 | HANDOFF: zapis v2 z panelu potwierdzony na serii TEST |
+| `57ec547` | 16.12.2026 | HANDOFF: zapis v2 z panelu potwierdzony na serii TEST |
+| `1c41a7c` | 16.12.2026 | 3: `/scan` z listą ISBN-ów i nowym promptem |
+| `6cf863b` | 16.12.2026 | 3: odczyt rekordów BN i wybór ISBN-u |
+| `fe27724` | 16.12.2026 | 3: endpoint `/lookup` |
+| (ten commit) | 16.12.2026 | Dokumenty po etapie 3 |

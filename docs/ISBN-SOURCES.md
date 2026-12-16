@@ -1,6 +1,13 @@
 # Źródła metadanych po ISBN: rozpoznanie
 
-Stan na 15.12.2026. Samo rozpoznanie, nic nie jest wdrożone. Wybór źródeł należy do właściciela.
+Stan na 15.12.2026: rozpoznanie źródeł. Decyzje właściciela są w HANDOFF.md.
+
+**Uzupełnienie z 16.12.2026** (BN jest już w Workerze, `POST /lookup`):
+- **Numer tomu w rekordzie nie odróżnia ISBN-u tomu od ISBN-u serii.** Zapytanie o ISBN serii zwraca rekordy wszystkich tomów:
+  `9788365229878` („Zerowa Maria”) 7, a `9788374711678` („Bleach”) 67, każdy z numerem. ISBN tomu to ten, którego rekordy wskazują
+  jeden numer i który nie ma dopisku „seria” lub „całość”.
+- **BN nie przelicza ISBN-10 na 13.** „Chobits” 1 (2003) jest tylko pod `8389505142`, a zapytanie o `9788389505149` nic nie zwraca.
+- Na próbce 490 rekordów z API liczby stron nie dało się odczytać m.in. z zapisu `Strony [3], 6-207` (część tomów „Berserka”) i dla wydań na CD.
 
 ## Najważniejsze
 
