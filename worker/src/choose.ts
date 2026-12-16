@@ -26,7 +26,17 @@ export interface LookupRecord {
   pages: number | null;
   heightMm: number | null;
   heightSource: "bn" | null;
+  /** Other ISBNs in the records of this volume, usually of the whole series; `series` = catalogued as such. */
+  relatedIsbns: RelatedIsbn[];
 }
+
+export interface RelatedIsbn {
+  isbn: string;
+  series: boolean;
+}
+
+/** More than any real volume has, so one odd record cannot inflate the answer. */
+const MAX_RELATED = 10;
 
 export type LookupResult =
   | { isbn: string; kind: "volume" | "unnumbered"; record: LookupRecord }
@@ -63,6 +73,18 @@ function bestRecord(records: BnRecord[]): BnRecord {
   });
 }
 
+/** Every other ISBN from all records of a volume, marked series ISBNs first. */
+function relatedIsbns(isbn: string, records: BnRecord[]): RelatedIsbn[] {
+  const marks = new Map<string, boolean>();
+  for (const other of records.flatMap((r) => r.isbns)) {
+    if (other.isbn !== isbn) marks.set(other.isbn, marks.get(other.isbn) || other.series);
+  }
+  return [...marks]
+    .map(([number, series]) => ({ isbn: number, series }))
+    .sort((a, b) => Number(b.series) - Number(a.series))
+    .slice(0, MAX_RELATED);
+}
+
 function toResult(isbn: string, kind: Kind, records: BnRecord[]): LookupResult {
   if (kind === "none") return { isbn, kind, record: null };
   const { series, volume, volumeTitle, publisher, year, pages, heightMm } = bestRecord(records);
@@ -70,7 +92,11 @@ function toResult(isbn: string, kind: Kind, records: BnRecord[]): LookupResult {
   return {
     isbn,
     kind,
-    record: { series, volume, volumeTitle, publisher, year, pages, heightMm, heightSource: heightMm === null ? null : "bn" },
+    record: {
+      series, volume, volumeTitle, publisher, year, pages, heightMm,
+      heightSource: heightMm === null ? null : "bn",
+      relatedIsbns: relatedIsbns(isbn, records),
+    },
   };
 }
 

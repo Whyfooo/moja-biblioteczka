@@ -54,11 +54,14 @@ const res = await fetch(WORKER_URL + "/scan", {
     { "isbn": "9788365229878", "kind": "series", "record": { "series": "Zerowa Maria i puste pudełko", "publisher": "Waneko" } },
     { "isbn": "9788365229939", "kind": "volume", "record": {
         "series": "Zerowa Maria i puste pudełko", "volume": 6, "volumeTitle": null, "publisher": "Waneko",
-        "year": 2016, "pages": 162, "heightMm": 200, "heightSource": "bn" } } ] }
+        "year": 2016, "pages": 162, "heightMm": 200, "heightSource": "bn",
+        "relatedIsbns": [{ "isbn": "9788365229878", "series": true }] } } ] }
 ```
 
 - `kind`: `volume` (tom z numerem), `series` (ISBN całej serii), `unnumbered` (rekord bez numeru tomu), `none` (nie ma w BN, `record` to `null`).
 - `heightMm` pochodzi z pełnych centymetrów, więc to przybliżenie (`heightSource: "bn"`). Każde pole rekordu poza `heightSource` może być `null`, gdy BN go nie ma albo zapis jest nietypowy.
+- `relatedIsbns` (rekordy `volume` i `unnumbered`): pozostałe ISBN-y z rekordów tego tomu, najwyżej 10, zwykle ISBN serii. `series: true` znaczy, że BN
+  opisuje numer jako „seria” lub „całość”. Przy `false` nie wiadomo, czym jest: trzeba o niego zapytać `/lookup` i sprawdzić, czy `kind` to `series`.
 - `chosen` to propozycja do zatwierdzenia w panelu. Znaczenie `reason`:
 
 | `reason` | `chosen` | Sytuacja |

@@ -72,6 +72,23 @@ test("several records of one volume: data from the newest", () => {
   assert.equal(results[0].kind === "volume" && results[0].record.pages, 2);
 });
 
+test("related ISBNs: merged from all records, marked ones first, at most 10, never the number itself", async () => {
+  const related = async (isbn: string) => {
+    const { results } = chooseIsbn([{ isbn, records: await fetchRecords(isbn, fakeBn()) }], null);
+    return results[0].kind === "volume" ? results[0].record.relatedIsbns : null;
+  };
+  assert.deepEqual(await related("9788374716710"), [{ isbn: "9788374711678", series: true }]); // Bleach 71
+  assert.deepEqual(await related("9788365229915"), [{ isbn: "9788365229878", series: false }]); // no note in the record
+  assert.deepEqual(await related(B), []);
+
+  const marked = rec([], { volume: 1, isbns: [{ isbn: A, series: false }, { isbn: B, series: true }] });
+  const many = rec([A, B, ...Array.from({ length: 12 }, (_, i) => `x${i}`)], { volume: 1 });
+  const { results } = chooseIsbn([{ isbn: A, records: [many, marked] }], null);
+  const list = results[0].kind === "volume" ? results[0].record.relatedIsbns : [];
+  assert.equal(list.length, 10);
+  assert.deepEqual(list[0], { isbn: B, series: true });
+});
+
 test("shape: height source, short series record, null record", () => {
   const r = chooseIsbn(
     [
@@ -82,7 +99,7 @@ test("shape: height source, short series record, null record", () => {
     null,
   );
   assert.deepEqual(r.results, [
-    { isbn: A, kind: "volume", record: { series: "S", volume: 1, volumeTitle: null, publisher: "P", year: 2020, pages: 100, heightMm: null, heightSource: null } },
+    { isbn: A, kind: "volume", record: { series: "S", volume: 1, volumeTitle: null, publisher: "P", year: 2020, pages: 100, heightMm: null, heightSource: null, relatedIsbns: [] } },
     { isbn: B, kind: "series", record: { series: "S", publisher: "P" } },
     { isbn: "9781975324193", kind: "none", record: null },
   ]);

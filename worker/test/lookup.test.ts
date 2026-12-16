@@ -60,6 +60,7 @@ test("Zerowa Maria 6 from the photo to the record: series ISBN, misprint and bar
       { isbn: VOLUME, kind: "volume", record: {
         series: "Zerowa Maria i puste pudełko", volume: 6, volumeTitle: null, publisher: "Waneko",
         year: 2016, pages: 162, heightMm: 200, heightSource: "bn",
+        relatedIsbns: [{ isbn: SERIES, series: true }],
       } },
     ],
   });
