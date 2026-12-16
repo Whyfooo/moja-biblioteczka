@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-for (const page of ['index.html', 'admin.html', 'stats.html']) {
+for (const page of ['index.html', 'admin.html', 'stats.html', 'scan.html']) {
   const html = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
 
   test(`${page}: no data interpolated into inline on* handlers`, () => {
@@ -26,4 +26,11 @@ test('admin.html writes spineMm, never the v1 width', () => {
   const html = readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /\bwidth:(?! deleteField\(\))\s*(parse|document|width\b)/);
   assert.doesNotMatch(html, /\bparseInt\(/);
+});
+
+test('the scanner never builds HTML from text, because its data comes from the model and the catalogues', () => {
+  for (const file of ['scan.html', 'js/scanview.js']) {
+    const code = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(code, /\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write/, file);
+  }
 });

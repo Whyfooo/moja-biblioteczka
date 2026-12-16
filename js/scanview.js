@@ -1,0 +1,258 @@
+// Screens of scan.html. Every screen is a function: data and callbacks in, DOM element out. No network and no Firestore.
+// Text goes in only through textContent and form values, never innerHTML, because it comes from the model and the catalogues.
+import { safeColor } from './common.js';
+
+/** Creates an element. `on` holds listeners, everything else is set as an attribute (true = without a value, false/null = skipped). */
+export function h(tag, { on = {}, ...attributes } = {}, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === null || value === undefined || value === false) continue;
+    element.setAttribute(name, value === true ? '' : value);
+  }
+  for (const [event, listener] of Object.entries(on)) element.addEventListener(event, listener);
+  element.append(...children.filter(child => child !== null && child !== undefined && child !== false));
+  return element;
+}
+
+const button = (text, onClick, kind = '') => h('button', { type: 'button', class: `btn ${kind}`, on: { click: onClick } }, text);
+const actions = (...children) => h('div', { class: 'actions' }, ...children);
+const screen = (title, ...children) => h('section', { class: 'screen' }, h('h1', { tabindex: '-1' }, title), ...children);
+
+const TYPES = { manga: 'Manga', 'light novel': 'Light novel', manhwa: 'Manhwa', special: 'Wydanie specjalne' };
+const LANGS = { PL: 'PL', EN: 'EN' };
+const SOURCES = { bn: 'z Biblioteki Narodowej', openlibrary: 'z Open Library', photo: 'ze zdjęcia' };
+
+/** A small book spine in the colors of the series, so it looks the same as on the shelf. */
+function spine(series) {
+  const element = h('span', { class: 'spine', 'aria-hidden': 'true' });
+  element.style.background = safeColor(series?.spineColor, '#5c3d22');
+  element.style.borderColor = safeColor(series?.spineTextColor, '#c8a96e');
+  return element;
+}
+
+const seriesMeta = s => [TYPES[s.type] ?? s.type, s.lang, s.publisher].filter(Boolean).join(' · ');
+
+// ---- PHOTO ----
+/** Back or front cover. `note` explains why the owner sees this screen. */
+export function photoScreen({ side, note, live, onFile, onLive, onIsbn, onBackAgain, onManual }) {
+  const file = h('input', {
+    type: 'file', accept: 'image/*', capture: 'environment', id: 'photo-file', class: 'visually-hidden',
+    on: { change: event => { const [picked] = event.target.files; event.target.value = ''; if (picked) onFile(picked); } },
+  });
+  const back = side === 'back';
+  return screen(back ? 'Tył okładki' : 'Przód okładki',
+    note && h('p', { class: 'note', role: 'status' }, note),
+    h('div', { class: 'frame', 'data-side': side },
+      h('span', { class: 'frame-hint' }, back ? 'Kod kreskowy i numer ISBN ostro i z bliska' : 'Cały przód: tytuł i\u00a0numer tomu')),
+    isbnEntry(onIsbn),
+    h('div', { class: 'links' },
+      onBackAgain && button('Jeszcze raz tył', onBackAgain, 'btn-link'), button('Wypełnij ręcznie', onManual, 'btn-link')),
+    actions(
+      live && button('Podgląd na żywo', onLive),
+      file, h('label', { for: 'photo-file', class: 'btn btn-main' }, 'Zrób zdjęcie'),
+    ));
+}
+
+function isbnEntry(onIsbn) {
+  const input = h('input', { id: 'typed-isbn', type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: '978…' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submit = event => { event.preventDefault(); error.textContent = onIsbn(input.value) ?? ''; };
+  return h('details', { class: 'isbn-entry' },
+    h('summary', {}, 'Wpisz ISBN'),
+    h('form', { novalidate: true, on: { submit } },
+      h('label', { for: 'typed-isbn' }, 'ISBN spod kodu kreskowego'),
+      h('div', { class: 'row' }, input, h('button', { type: 'submit', class: 'btn' }, 'Szukaj')),
+      error));
+}
+
+/** Live preview. `video` is an element that already plays the camera stream. */
+export function liveScreen({ side, video, onSnap, onStop }) {
+  return screen(side === 'back' ? 'Tył okładki' : 'Przód okładki',
+    h('div', { class: 'frame frame-live', 'data-side': side }, video),
+    actions(button('Wyłącz podgląd', onStop), button('Pstryk', onSnap, 'btn-main')));
+}
+
+// ---- PROGRESS AND ERRORS ----
+export function busyScreen({ photoUrl, text, onCancel }) {
+  const status = h('p', { class: 'status', role: 'status' }, text);
+  const element = screen('Rozpoznaję tom',
+    photoUrl && h('img', { class: 'thumb', src: photoUrl, alt: 'Zrobione zdjęcie' }),
+    h('div', { class: 'bar' }, h('span')), status,
+    actions(button('Anuluj', onCancel)));
+  return { element, setText: value => { status.textContent = value; } };
+}
+
+export function errorScreen({ message, onRetry, onRestart, onManual }) {
+  return screen('Nie udało się',
+    h('p', { class: 'note note-error', role: 'alert' }, message),
+    h('div', { class: 'links' }, button('Nowe zdjęcie', onRestart, 'btn-link'), button('Wypełnij ręcznie', onManual, 'btn-link')),
+    actions(button('Spróbuj ponownie', onRetry, 'btn-main')));
+}
+
+// ---- CHOICES ----
+const choice = (onClick, lead, title, meta) => h('li', {},
+  h('button', { type: 'button', class: 'choice', on: { click: onClick } }, lead,
+    h('span', { class: 'choice-text' }, h('strong', {}, title), meta && h('span', {}, meta))));
+
+export function pickScreen({ drafts, onPick, onNone }) {
+  return screen('Który to tom?',
+    h('p', { class: 'note' }, 'Na zdjęciu jest kilka numerów ISBN. Wybierz właściwą książkę.'),
+    h('ul', { class: 'choices' }, ...drafts.map(d => choice(() => onPick(d), null,
+      [d.title ?? 'Bez tytułu', d.volume === null ? null : `tom\u00a0${d.volume}`].filter(Boolean).join(', '),
+      [d.isbn, d.volumeTitle, d.publishers[0]].filter(Boolean).join(' · ')))),
+    actions(button('Żaden z nich', onNone)));
+}
+
+/** `search(text)` returns the matching series. Suggestions are shown only until something is typed. */
+export function seriesScreen({ title, suggested, search, onPick, onNew, onCancel }) {
+  const input = h('input', { id: 'series-search', type: 'search', autocomplete: 'off', placeholder: 'Szukaj w swoich seriach', 'aria-label': 'Szukaj serii' });
+  const results = h('div');
+  const item = s => choice(() => onPick(s), spine(s), s.name, seriesMeta(s));
+  const render = () => {
+    const found = search(input.value);
+    const hints = input.value.trim() ? [] : suggested;
+    const rest = found.filter(s => !hints.includes(s));
+    results.replaceChildren(...[
+      hints.length && h('h2', {}, 'Najbardziej podobne'),
+      hints.length && h('ul', { class: 'choices choices-hint' }, ...hints.map(item)),
+      hints.length && h('h2', {}, 'Wszystkie serie'),
+      rest.length ? h('ul', { class: 'choices' }, ...rest.map(item)) : h('p', { class: 'note' }, 'Nie masz takiej serii. Dodaj nową.'),
+    ].filter(Boolean));
+  };
+  input.addEventListener('input', render);
+  render();
+  return screen('Która to seria?',
+    title && h('p', { class: 'note' }, 'Na okładce: ', h('strong', {}, title)),
+    h('div', { class: 'search' }, input), results,
+    actions(button('Anuluj', onCancel), button('Nowa seria', onNew, 'btn-main')));
+}
+
+// ---- FORM ----
+function field({ id, label, hint, value = '', wide = false, ...attributes }) {
+  const input = h('input', { id, type: 'text', autocomplete: 'off', 'aria-describedby': `${id}-info`, ...attributes });
+  if (attributes.type === 'checkbox') input.checked = value === true; else input.value = value ?? '';
+  return wrap({ id, label, hint, wide }, input);
+}
+
+function select({ id, label, options, value = '' }) {
+  const input = h('select', { id, autocomplete: 'off', 'aria-describedby': `${id}-info` },
+    h('option', { value: '' }, 'Wybierz'), ...Object.entries(options).map(([key, text]) => h('option', { value: key }, text)));
+  input.value = value;
+  return wrap({ id, label }, input);
+}
+
+function wrap({ id, label, hint, wide }, input) {
+  const info = h('span', { id: `${id}-info` }, h('span', { class: 'hint' }, hint ?? ''), h('span', { class: 'error', role: 'alert' }));
+  return { input, info, element: h('div', { class: wide ? 'field wide' : 'field' }, h('label', { for: id }, label), input, info) };
+}
+
+const checkbox = (id, label, checked) => {
+  const input = h('input', { id, type: 'checkbox' });
+  input.checked = checked;
+  return { input, element: h('label', { class: 'check', for: id }, input, h('span', {}, label)) };
+};
+
+/**
+ * Last check before saving. `texts` are the field texts (kept when the series is changed), `series` is null for a new one.
+ * `matched`: the series was recognised by its ISBN. `rememberIsbns`: series ISBNs that can be stored, possibly none.
+ * Returns { element, read, setErrors, setWarnings, setBusy, setMessage }.
+ */
+export function formScreen({ draft, series, matched, texts, rememberIsbns, onChangeSeries, onSubmit, onCancel }) {
+  const isNew = !series;
+  const from = source => (source ? SOURCES[source] : '');
+  const check = draft.volumeSource === 'bn' ? from('bn') : draft.volumeSource ? `${from(draft.volumeSource)}, sprawdź` : '';
+  const fields = {
+    volNumber: field({ id: 'f-volume', label: 'Numer tomu', inputmode: 'decimal', value: texts.volNumber, hint: check }),
+    spineMm: field({ id: 'f-spine', label: 'Grubość grzbietu (mm)', inputmode: 'decimal', value: texts.spineMm, hint: 'puste = nieznana' }),
+    isbn: field({ id: 'f-isbn', label: 'ISBN', inputmode: 'numeric', value: texts.isbn, wide: true }),
+    pages: field({ id: 'f-pages', label: 'Liczba stron', inputmode: 'numeric', value: texts.pages, hint: draft.pages === null ? '' : from(draft.source) }),
+  };
+  const height = value => field({
+    id: 'f-height', label: 'Wysokość serii (mm)', inputmode: 'decimal', value,
+    wide: isNew, hint: draft.heightMm === null ? 'puste = nieznana' : `${from(draft.source)}, w przybliżeniu`,
+  });
+  const knownHeight = series?.heightMm ?? null;
+  if (knownHeight === null) fields.heightMm = height(texts.heightMm);
+
+  if (isNew) {
+    Object.assign(fields, {
+      name: field({ id: 'f-name', label: 'Pełna nazwa', value: texts.name, wide: true }),
+      shortName: field({ id: 'f-short', label: 'Skrócona nazwa (grzbiet)', value: texts.shortName, hint: 'puste = pełna nazwa', wide: true }),
+      type: select({ id: 'f-type', label: 'Typ', options: TYPES, value: texts.type }),
+      lang: select({ id: 'f-lang', label: 'Język', options: LANGS, value: texts.lang }),
+      publisher: field({ id: 'f-publisher', label: 'Wydawnictwo', value: texts.publisher, wide: true }),
+      spineColor: field({ id: 'f-color', label: 'Kolor grzbietu', type: 'color', value: texts.spineColor }),
+      spineTextColor: field({ id: 'f-text-color', label: 'Kolor tekstu', type: 'color', value: texts.spineTextColor }),
+    });
+  }
+  const read = checkbox('f-read', 'Przeczytany', texts.read);
+  const remember = rememberIsbns.length
+    ? checkbox('f-remember', `Zapamiętaj ISBN serii ${rememberIsbns.join(', ')}. Kolejne tomy rozpoznam od razu.`, texts.remember) : null;
+
+  const warnings = h('div', { class: 'warnings', role: 'alert' });
+  const message = h('p', { class: 'form-message', role: 'status' });
+  const save = h('button', { type: 'submit', class: 'btn btn-main' }, 'Zapisz');
+  const cancel = button('Anuluj', onCancel);
+  const pick = names => names.filter(name => fields[name]).map(name => fields[name].element);
+
+  const readTexts = () => ({
+    ...texts, // new series texts stay remembered while an existing series is chosen, and the other way round
+    ...Object.fromEntries(Object.entries(fields).map(([name, f]) => [name, f.input.value])),
+    read: read.input.checked,
+    ...(remember && { remember: remember.input.checked }),
+  });
+  const setWarnings = list => {
+    warnings.replaceChildren(...list.map(text => h('p', {}, text)));
+    save.textContent = list.length ? 'Zapisz mimo to' : 'Zapisz';
+  };
+  // A warning is about the number and ISBN it was shown for.
+  for (const name of ['volNumber', 'isbn']) fields[name].input.addEventListener('input', () => setWarnings([]));
+
+  const element = h('section', { class: 'screen' },
+    h('h1', { tabindex: '-1' }, 'Sprawdź i zapisz'),
+    h('form', { novalidate: true, on: { submit: event => { event.preventDefault(); onSubmit(readTexts()); } } },
+      h('div', { class: 'series-card' }, spine(isNew ? texts : series),
+        h('div', { class: 'choice-text' },
+          h('strong', {}, isNew ? 'Nowa seria' : series.name),
+          h('span', {}, isNew ? 'Uzupełnij dane poniżej' : seriesMeta(series)),
+          matched && h('span', { class: 'matched' }, 'Rozpoznana po ISBN-ie serii')),
+        button('Zmień', () => onChangeSeries(readTexts()))),
+      isNew && h('fieldset', {}, h('legend', {}, 'Seria'),
+        ...pick(['name', 'shortName', 'type', 'lang', 'publisher', 'heightMm', 'spineColor', 'spineTextColor'])),
+      h('fieldset', {}, h('legend', {}, 'Tom'),
+        draft.volumeTitle && h('p', { class: 'hint wide' }, `Tytuł tomu: ${draft.volumeTitle}`),
+        ...pick(['volNumber', 'spineMm', 'isbn', 'pages']), !isNew && fields.heightMm?.element,
+        knownHeight !== null && draft.heightMm !== null && draft.heightMm !== knownHeight
+          && h('p', { class: 'hint wide' }, `Wysokość serii to ${knownHeight} mm i tak zostaje. Katalog podaje ${draft.heightMm} mm.`)),
+      read.element, remember?.element,
+      // Inside the sticky bar, so a warning is never hidden below the buttons.
+      actions(warnings, message, cancel, save)));
+
+  return {
+    element,
+    read: readTexts,
+    setWarnings,
+    setErrors(errors) {
+      for (const [name, f] of Object.entries(fields)) {
+        f.info.lastChild.textContent = errors[name] ?? '';
+        f.input.toggleAttribute('aria-invalid', Boolean(errors[name]));
+      }
+      const first = Object.keys(fields).filter(name => errors[name]).map(name => fields[name].input)
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
+      first?.focus();
+    },
+    setBusy(busy) { save.disabled = cancel.disabled = busy; },
+    setMessage(text, isError = false) {
+      message.textContent = text;
+      message.classList.toggle('error', isError);
+    },
+  };
+}
+
+/** `planned` (trial mode): the documents that would have been saved, shown as text. */
+export function doneScreen({ text, planned, onNext }) {
+  return screen(planned ? 'Tak by się zapisało' : 'Zapisano',
+    h('p', { class: planned ? 'note' : 'note note-ok', role: 'status' }, text),
+    planned && h('pre', {}, JSON.stringify(planned, null, 2)),
+    actions(h('a', { class: 'btn', href: 'admin.html' }, 'Panel'), button('Następny tom', onNext, 'btn-main')));
+}
