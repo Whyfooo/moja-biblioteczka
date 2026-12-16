@@ -10,23 +10,24 @@ Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: kopia zapasowa (`scripts/backup.mjs`) | zrobione, kopia z 14.12.2026 zweryfikowana |
 | Etap 0: reguły i indeksy w repo | zrobione (tylko odzwierciedlenie konsoli, bez deployu) |
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
-| Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Na produkcji jest wersja sprzed etapu 3 |
-| Etap 3: wszystkie ISBN-y ze skanu, `POST /lookup` z danymi BN i wyborem ISBN-u | kod i testy zrobione 16.12.2026, **bez deployu**. Do zrobienia: test na żywo i deploy (właściciel), potem integracja z panelem |
+| Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Na produkcji jest już `/lookup` (sprawdzone preflightem 16.12.2026), ale jeszcze bez `relatedIsbns` z etapu 4 |
+| Etap 3: wszystkie ISBN-y ze skanu, `POST /lookup` z danymi BN i wyborem ISBN-u | zrobione 16.12.2026, `/lookup` odpowiada na produkcji. Wyniku testu na żywo z prawdziwym Mistralem tu nie odnotowano. Integracja: etap 4 |
 | Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. BN wdrożona w kodzie Workera (etap 3), Open Library do zrobienia |
 | Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `ce7ecae`). Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
 | Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | **zrobione 15.12.2026**: 103 serie, 608 tomów, 0 sierot, 0 różnic względem kopii sprzed testu |
 | Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione i wypchnięte przez właściciela (`origin/main` = `5d8402b`) |
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
-| Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | plan zatwierdzony 16.12.2026, w trakcie |
+| Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **kroki 1–5 zrobione, wygląd zaakceptowany przez właściciela 16.12.2026. Następne: kroki 6–8**, opis w „Etap 4” |
 | **Etap 4b, przed szacowaniem grzbietu:** uzupełnianie ISBN-u i stron w tomach, które już są w bazie | do zrobienia, opis w „Propozycje” |
+| Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (75 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (112 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -37,7 +38,7 @@ Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
 - Migracja do v2: `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
   `--apply` użyte raz na produkcji 16.12.2026 (711 zmian). Wynik: „Etap 2” niżej.
-- Worker: w `worker/` `npm install`, `npm test` (61 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
+- Worker: w `worker/` `npm install`, `npm test` (62 testy `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
 ## Worker na produkcji
@@ -250,10 +251,37 @@ Ograniczenia:
 - Wydania zbiorcze (`T. 1-2`) wychodzą jako `unnumbered`, a nietypowy zapis stron (część „Berserka”) daje `null`.
 - Wydawca jest w zapisie BN („Waneko”, „Wydawnictwo Waneko”), bez ujednolicania z bazą.
 
+## Etap 4: skaner tomów (w trakcie)
+
+Plan i decyzje: `docs/ETAP-4.md`. Bez pusha i bez deployu, nic nie zapisano w bazie.
+
+**Zrobione (kroki 1–5):** `relatedIsbns` w Workerze, czysta logika z testami (`js/scanflow.js`, `js/openlibrary.js`, `js/seriesmatch.js`, `js/scandoc.js`),
+`scan.html` z logowaniem i ekranami w `js/scanview.js` (poza planem: ekrany dostają dane i funkcje, więc da się je renderować na zmyślonych danych).
+**Przyciski w `scan.html` jeszcze nic nie robią**, a `?proba=1` pokazuje tylko pasek.
+
+**Następne:**
+- **Krok 6:** `js/photo.js` (zmniejszanie, EXIF, kamera), `js/scanapi.js` (token, błędy, limity czasu), `WORKER_URL` w `js/config.js`, podłączenie ekranów.
+  Gdy po przodzie okładki znów wypada krok `front`, przejść do formularza z danymi ze zdjęcia (`withPhoto`), żeby nie prosić o przód drugi raz.
+  Gdy `unclearIsbns` nie jest puste, zapytać o nie `/lookup` (najwyżej 5 numerów) i użyć `withCheckedIsbns`.
+- **Krok 7:** `js/scansave.js` (transakcja, ID tomu przed pierwszą próbą), tryb próbny.
+- **Krok 8:** link w panelu, v1.9, ARCHITECTURE (nowych modułów i pola `seriesIsbns` jeszcze tam nie ma), HANDOFF. STOP.
+- Potem właściciel: **deploy Workera przed pushem strony**, testy na telefonie według `docs/ETAP-4.md`.
+
+**Narzędzia (lokalne, poza repo):** `node tmp/atrapa/shots.mjs` renderuje wszystkie ekrany do `tmp/skaner/`. Atrapa nie ma jeszcze transakcji, Workera ani Open Library.
+Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`) i nie zamykać cudzych procesów `firefox.exe`: właściciel ma otwartą własną przeglądarkę.
+
 ## Propozycje
 
 - **Etap 4b, przed szacowaniem grzbietu (decyzja właściciela, 16.12.2026):** skan tomu, który już jest w bazie, uzupełnia ISBN i liczbę stron.
   Da to pary (zmierzona grubość, liczba stron) do kalibracji mm/stronę dla każdego wydawcy. Uzupełnia tylko puste pola, nigdy nie nadpisuje `manual`.
+- **Etap „Obrazy” (właściciel, 16.12.2026):** okładki i grzbiety razem, ze wspólnym zapisem przez commit wykonywany przez Workera, z podglądem i potwierdzeniem.
+  - **Okładki:** angielskie z Open Library po angielskim tytule serii i numerze tomu, zapis do `covers/`.
+  - **Grzbiet:** po rozpoznaniu tomu w skanerze opcjonalne zdjęcie, ręczne dopasowanie czterech rogów, wyprostowanie perspektywy (transformacja rzutowa, bez zależności),
+    zapis małego obrazu. Regał rysuje obraz, a bez niego dotychczasowy kolor.
+  - **Grubość ze zdjęcia:** proporcje wyprostowanego grzbietu i znana wysokość tomu dają grubość (źródło np. `photo`, nowa wartość w `sources`).
+    Wysokość z BN jest w pełnych cm, więc jej błąd przejdzie na grubość. Nie może nadpisać `manual`.
+  - **Do przemyślenia:** tomy, które już są w bazie.
+- **Automatyczne pstrykanie** po wykryciu kodu kreskowego: `BarcodeDetector` na Chrome/Androidzie, na Firefoksie ewentualnie ZXing w przypiętej wersji skopiowanej do repo.
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
 - **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
   a pole „Kolejność” prawie nic nie zmienia (właściciel, 15.12.2026).
@@ -282,7 +310,8 @@ Ograniczenia:
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Worker: test na żywo „Zerowej Marii” 6 (komendy w `worker/README.md`), deploy przez właściciela (też nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415), potem integracja `/scan` i `/lookup` z `admin.html` i Open Library dla wydań zagranicznych.
+7. Etap 4, kroki 6–8 (najbliższe zadanie), potem 4b i szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+8. Worker: test na żywo „Zerowej Marii” 6 (komendy w `worker/README.md`), deploy przez właściciela (też nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415).
 
 ## Commity
 
@@ -324,4 +353,10 @@ Ograniczenia:
 | `1c41a7c` | 16.12.2026 | 3: `/scan` z listą ISBN-ów i nowym promptem |
 | `6cf863b` | 16.12.2026 | 3: odczyt rekordów BN i wybór ISBN-u |
 | `fe27724` | 16.12.2026 | 3: endpoint `/lookup` |
-| (ten commit) | 16.12.2026 | Dokumenty po etapie 3 |
+| `6c9de94` | 16.12.2026 | Dokumenty po etapie 3 |
+| `e8e45fa` | 16.12.2026 | 4: plan (`docs/ETAP-4.md`), etap 4b |
+| `c7549e7` | 16.12.2026 | 4: `relatedIsbns` w `/lookup` |
+| `0ab6638` | 16.12.2026 | 4: `js/scanflow.js`, `js/openlibrary.js` |
+| `7de8e31` | 16.12.2026 | 4: `js/seriesmatch.js`, `js/scandoc.js` |
+| `8be2808` | 16.12.2026 | 4: `scan.html`, `js/scanview.js` |
+| (ten commit) | 16.12.2026 | HANDOFF po krokach 1–5 etapu 4, etap „Obrazy” |
