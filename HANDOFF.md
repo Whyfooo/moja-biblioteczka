@@ -274,13 +274,15 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 
 - **Etap 4b, przed szacowaniem grzbietu (decyzja właściciela, 16.12.2026):** skan tomu, który już jest w bazie, uzupełnia ISBN i liczbę stron.
   Da to pary (zmierzona grubość, liczba stron) do kalibracji mm/stronę dla każdego wydawcy. Uzupełnia tylko puste pola, nigdy nie nadpisuje `manual`.
+  W skanerze jako opcja „Uzupełnij ten tom”, z której skorzysta też etap „Obrazy” (zdjęcie grzbietu).
 - **Etap „Obrazy” (właściciel, 16.12.2026):** okładki i grzbiety razem, ze wspólnym zapisem przez commit wykonywany przez Workera, z podglądem i potwierdzeniem.
   - **Okładki:** angielskie z Open Library po angielskim tytule serii i numerze tomu, zapis do `covers/`.
   - **Grzbiet:** po rozpoznaniu tomu w skanerze opcjonalne zdjęcie, ręczne dopasowanie czterech rogów, wyprostowanie perspektywy (transformacja rzutowa, bez zależności),
     zapis małego obrazu. Regał rysuje obraz, a bez niego dotychczasowy kolor.
   - **Grubość ze zdjęcia:** proporcje wyprostowanego grzbietu i znana wysokość tomu dają grubość (źródło np. `photo`, nowa wartość w `sources`).
     Wysokość z BN jest w pełnych cm, więc jej błąd przejdzie na grubość. Nie może nadpisać `manual`.
-  - **Do przemyślenia:** tomy, które już są w bazie.
+  - **Tomy, które już są w bazie (wymaganie właściciela):** zdjęcie grzbietu musi dać się dodać i podmienić bez usuwania i ponownego dodawania danych:
+    przez skan istniejącego tomu (opcja „Uzupełnij ten tom”, połączona z etapem 4b) oraz z poziomu panelu lub popupu tomu.
 - **Automatyczne pstrykanie** po wykryciu kodu kreskowego: `BarcodeDetector` na Chrome/Androidzie, na Firefoksie ewentualnie ZXing w przypiętej wersji skopiowanej do repo.
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
 - **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
@@ -359,4 +361,5 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 | `0ab6638` | 16.12.2026 | 4: `js/scanflow.js`, `js/openlibrary.js` |
 | `7de8e31` | 16.12.2026 | 4: `js/seriesmatch.js`, `js/scandoc.js` |
 | `8be2808` | 16.12.2026 | 4: `scan.html`, `js/scanview.js` |
-| (ten commit) | 16.12.2026 | HANDOFF po krokach 1–5 etapu 4, etap „Obrazy” |
+| `9b1d34c` | 16.12.2026 | HANDOFF po krokach 1–5 etapu 4, etap „Obrazy” |
+| (ten commit) | 16.12.2026 | HANDOFF: zdjęcia grzbietów także dla tomów z bazy |
