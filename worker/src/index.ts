@@ -2,66 +2,111 @@ import { verifyOwner } from "./auth.ts";
 import { corsHeaders, parseAllowedOrigins } from "./cors.ts";
 import type { Env } from "./env.ts";
 import { MAX_IMAGE_BYTES, matchesSignature, parseImageType, readLimited, toBase64 } from "./image.ts";
+import { lookup, MAX_LOOKUP_BYTES, parseLookupRequest } from "./lookup.ts";
 import { scanCover } from "./mistral.ts";
 import { UpstreamError } from "./upstream.ts";
 
-function json(status: number, body: unknown, cors: Record<string, string>): Response {
+interface Deps {
+  verify?: typeof verifyOwner;
+  fetchImpl?: typeof fetch;
+}
+
+interface Reply {
+  status: number;
+  body: unknown;
+}
+
+const fail = (status: number, error: string): Reply => ({ status, body: { error } });
+
+function json({ status, body }: Reply, headers: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors },
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers },
   });
 }
 
-export async function handle(request: Request, env: Env, deps: { verify?: typeof verifyOwner; fetchImpl?: typeof fetch } = {}): Promise<Response> {
-  const url = new URL(request.url);
+interface Endpoint {
+  maxBytes: number;
+  tooLarge: string;
+  wrongType: string;
+  acceptsType(contentType: string | null): boolean;
+  /** Runs after authentication, with the body already read and within `maxBytes`. */
+  run(bytes: Uint8Array, request: Request, env: Env, fetchImpl?: typeof fetch): Promise<Reply>;
+}
+
+const scan: Endpoint = {
+  maxBytes: MAX_IMAGE_BYTES,
+  tooLarge: "image too large (max 2 MB)",
+  wrongType: "unsupported media type (jpeg, png, webp)",
+  acceptsType: (contentType) => parseImageType(contentType) !== null,
+  async run(bytes, request, env, fetchImpl) {
+    const type = parseImageType(request.headers.get("Content-Type"));
+    if (!type || bytes.byteLength === 0 || !matchesSignature(bytes, type)) return fail(415, this.wrongType);
+    if (!env.MISTRAL_API_KEY) {
+      console.error("scan: MISTRAL_API_KEY is not configured");
+      return fail(500, "server not configured");
+    }
+    try {
+      return { status: 200, body: await scanCover(env.MISTRAL_API_KEY, env.MISTRAL_MODEL, type, toBase64(bytes), fetchImpl) };
+    } catch (err) {
+      // UpstreamError messages contain no secrets, no token and no image data.
+      console.error(err instanceof UpstreamError ? err.message : "scan: unexpected error");
+      return fail(502, "recognition service unavailable");
+    }
+  },
+};
+
+const isbnLookup: Endpoint = {
+  maxBytes: MAX_LOOKUP_BYTES,
+  tooLarge: "request too large",
+  wrongType: "unsupported media type (application/json)",
+  acceptsType: (contentType) => (contentType ?? "").split(";")[0].trim().toLowerCase() === "application/json",
+  async run(bytes, _request, _env, fetchImpl) {
+    const input = parseLookupRequest(bytes);
+    if (!input) return fail(400, "expected 1-5 valid ISBNs");
+    try {
+      return { status: 200, body: await lookup(input, fetchImpl) };
+    } catch (err) {
+      console.error(err instanceof UpstreamError ? err.message : "lookup: unexpected error");
+      return fail(502, "catalogue unavailable");
+    }
+  },
+};
+
+const ENDPOINTS = new Map<string, Endpoint>([
+  ["/scan", scan],
+  ["/lookup", isbnLookup],
+]);
+
+export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {
   const origin = request.headers.get("Origin");
   const allowed = parseAllowedOrigins(env.ALLOWED_ORIGINS);
   const cors = corsHeaders(origin, allowed);
 
   // A browser request from a foreign origin: refuse without CORS headers.
   // Requests without Origin (curl, tests) go on; the token is the real gate.
-  if (origin && !allowed.has(origin)) return json(403, { error: "forbidden" }, {});
+  if (origin && !allowed.has(origin)) return json(fail(403, "forbidden"), {});
 
-  if (url.pathname !== "/scan") return json(404, { error: "not found" }, cors);
+  const endpoint = ENDPOINTS.get(new URL(request.url).pathname);
+  if (!endpoint) return json(fail(404, "not found"), cors);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-  if (request.method !== "POST") {
-    return json(405, { error: "method not allowed" }, { ...cors, Allow: "POST, OPTIONS" });
-  }
+  if (request.method !== "POST") return json(fail(405, "method not allowed"), { ...cors, Allow: "POST, OPTIONS" });
 
   // Cheap header checks first, so an oversized upload is refused before anything else is done.
   const declaredLength = Number(request.headers.get("Content-Length") ?? "NaN");
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_IMAGE_BYTES) {
-    return json(413, { error: "image too large (max 2 MB)" }, cors);
-  }
-  const type = parseImageType(request.headers.get("Content-Type"));
-  if (!type) return json(415, { error: "unsupported media type (jpeg, png, webp)" }, cors);
+  if (Number.isFinite(declaredLength) && declaredLength > endpoint.maxBytes) return json(fail(413, endpoint.tooLarge), cors);
+  if (!endpoint.acceptsType(request.headers.get("Content-Type"))) return json(fail(415, endpoint.wrongType), cors);
 
   const auth = await (deps.verify ?? verifyOwner)(
     request.headers.get("Authorization"),
     env.FIREBASE_PROJECT_ID,
     env.OWNER_UID,
   );
-  if (!auth.ok) return json(auth.status, { error: auth.status === 401 ? "unauthorized" : "forbidden" }, cors);
+  if (!auth.ok) return json(fail(auth.status, auth.status === 401 ? "unauthorized" : "forbidden"), cors);
 
-  const bytes = await readLimited(request.body, MAX_IMAGE_BYTES);
-  if (!bytes) return json(413, { error: "image too large (max 2 MB)" }, cors);
-  if (bytes.byteLength === 0 || !matchesSignature(bytes, type)) {
-    return json(415, { error: "unsupported media type (jpeg, png, webp)" }, cors);
-  }
-
-  if (!env.MISTRAL_API_KEY) {
-    console.error("scan: MISTRAL_API_KEY is not configured");
-    return json(500, { error: "server not configured" }, cors);
-  }
-
-  try {
-    const result = await scanCover(env.MISTRAL_API_KEY, env.MISTRAL_MODEL, type, toBase64(bytes), deps.fetchImpl);
-    return json(200, result, cors);
-  } catch (err) {
-    // UpstreamError messages contain no secrets, no token and no image data.
-    console.error(err instanceof UpstreamError ? err.message : "scan: unexpected error");
-    return json(502, { error: "recognition service unavailable" }, cors);
-  }
+  const bytes = await readLimited(request.body, endpoint.maxBytes);
+  if (!bytes) return json(fail(413, endpoint.tooLarge), cors);
+  return json(await endpoint.run(bytes, request, env, deps.fetchImpl), cors);
 }
 
 export default {
