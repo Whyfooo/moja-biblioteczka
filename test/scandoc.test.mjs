@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newDraft } from '../js/scanflow.js';
-import { checkNewSeries, findDuplicates, formTexts, readFields, seriesDocument, seriesPatch, volumeDocument } from '../js/scandoc.js';
+import { checkNewSeries, findDuplicates, formTexts, planSave, readFields, seriesDocument, seriesPatch, volumeDocument } from '../js/scandoc.js';
 
 const VOL = '9788365229939', SERIES = '9788365229878', OTHER = '9788374711678';
 const draft = newDraft({ isbn: VOL, source: 'bn', pages: 162, heightMm: 200 });
@@ -74,4 +74,18 @@ test('formTexts: every value is a text the parsers accept, unknown ones are empt
   assert.deepEqual(readFields(texts).errors, {});
   const empty = formTexts(newDraft({ volume: 0 }), '');
   assert.deepEqual([empty.volNumber, empty.isbn, empty.pages, empty.type, empty.lang], ['0', '', '', '', '']);
+});
+
+test('planSave: new series with its volume, or the volume and only what the series lacks', () => {
+  const texts = { ...formTexts({ ...draft, volume: 6, title: 'Lorem' }, 'Pub'), type: 'manga', lang: 'PL', read: true };
+  const request = { seriesId: 's', order: 7, draft, texts, values: readFields(texts).values, seriesIsbns: [SERIES] };
+  const created = planSave(request, null);
+  assert.deepEqual([created.volume.seriesId, created.volume.volNumber, created.volume.read, created.seriesUpdate], ['s', 6, true, null]);
+  assert.deepEqual([created.newSeries.name, created.newSeries.order, created.newSeries.heightMm, created.newSeries.seriesIsbns], ['Lorem', 7, 200, [SERIES]]);
+  assert.ok(!('volNumber' in created.newSeries) && !('read' in created.newSeries));
+
+  const added = planSave(request, { name: 'Lorem', heightMm: null, sources: {} });
+  assert.deepEqual([added.newSeries, added.seriesUpdate], [null, { heightMm: 200, sources: { heightMm: 'bn' }, seriesIsbns: [SERIES] }]);
+  const { heightMm, ...withoutHeight } = request.values; // the form has no height field when the series has a height
+  assert.equal(planSave({ ...request, values: withoutHeight }, { heightMm: 198, sources: {}, seriesIsbns: [SERIES] }).seriesUpdate, null);
 });

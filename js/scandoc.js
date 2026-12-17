@@ -89,3 +89,17 @@ export function findDuplicates(volumes, { volNumber, isbn }) {
     ...(sameIsbn ? [`Ten ISBN ma już tom ${sameIsbn.volNumber} tej serii.`] : []),
   ];
 }
+
+/**
+ * What one save writes: { volume, newSeries, seriesUpdate }, unused parts are null. `current` is the fresh series, null for a new one.
+ * `request`: { volumeId, seriesId, isNewSeries, order, draft, texts, values, seriesIsbns }, where `texts` and `values` come from the form
+ * (readFields) and `seriesIsbns` are the ones the owner agreed to store.
+ */
+export function planSave({ seriesId, order, draft, texts, values, seriesIsbns }, current) {
+  const heightMm = values.heightMm ?? null;
+  return {
+    volume: volumeDocument(draft, { ...values, seriesId, read: texts.read }),
+    newSeries: current ? null : seriesDocument(draft, { ...texts, heightMm, order }, seriesIsbns),
+    seriesUpdate: current ? seriesPatch(current, draft, { heightMm, seriesIsbns }) : null,
+  };
+}

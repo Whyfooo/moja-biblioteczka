@@ -201,3 +201,14 @@ export function errorMessage(code, service) {
   if (code === 502) return `${SERVICES[service] ?? 'Usługa'}: chwilowo nie działa. Spróbuj ponownie.`;
   return MESSAGES[code] ?? `${SERVICES[service] ?? 'Serwer'}: błąd ${code}. Spróbuj ponownie.`;
 }
+
+const REPEAT_IS_SAFE = 'Spróbuj ponownie, tom nie zapisze się dwa razy.';
+const SAVE_MESSAGES = {
+  'permission-denied': 'To konto nie może zapisywać. Zaloguj się na konto właściciela.',
+  unauthenticated: 'Sesja wygasła. Wyloguj się i zaloguj ponownie, formularz zostanie.',
+  'not-found': 'Tej serii nie ma już w bazie. Wybierz inną.',
+  timeout: `Serwer nie odpowiedział i nie wiem, czy tom się zapisał. ${REPEAT_IS_SAFE}`,
+};
+
+/** Message after a failed save. `code` comes from Firestore, or is 'timeout'. */
+export const saveErrorMessage = code => SAVE_MESSAGES[code] ?? `Nie zapisano, brak odpowiedzi z bazy. Sprawdź internet. ${REPEAT_IS_SAFE}`;

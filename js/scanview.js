@@ -155,6 +155,7 @@ const checkbox = (id, label, checked) => {
 /**
  * Last check before saving. `texts` are the field texts (kept when the series is changed), `series` is null for a new one.
  * `matched`: the series was recognised by its ISBN. `rememberIsbns`: series ISBNs that can be stored, possibly none.
+ * `onSubmit(texts, shown)`: `shown` are the warnings visible while saving, so the owner has already accepted them.
  * Returns { element, read, setErrors, setWarnings, setBusy, setMessage }.
  */
 export function formScreen({ draft, series, matched, texts, rememberIsbns, onChangeSeries, onSubmit, onCancel }) {
@@ -210,7 +211,7 @@ export function formScreen({ draft, series, matched, texts, rememberIsbns, onCha
 
   const element = h('section', { class: 'screen' },
     h('h1', { tabindex: '-1' }, 'Sprawdź i zapisz'),
-    h('form', { novalidate: true, on: { submit: event => { event.preventDefault(); onSubmit(readTexts()); } } },
+    h('form', { novalidate: true, on: { submit: event => { event.preventDefault(); onSubmit(readTexts(), [...warnings.children].map(p => p.textContent)); } } },
       h('div', { class: 'series-card' }, spine(isNew ? texts : series),
         h('div', { class: 'choice-text' },
           h('strong', {}, isNew ? 'Nowa seria' : series.name),
@@ -241,7 +242,10 @@ export function formScreen({ draft, series, matched, texts, rememberIsbns, onCha
         .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
       first?.focus();
     },
-    setBusy(busy) { save.disabled = cancel.disabled = busy; },
+    setBusy(busy) {
+      for (const control of element.querySelector('form').elements) control.disabled = busy;
+      if (!busy) save.focus({ preventScroll: true }); // a disabled button loses the focus
+    },
     setMessage(text, isError = false) {
       message.textContent = text;
       message.classList.toggle('error', isError);

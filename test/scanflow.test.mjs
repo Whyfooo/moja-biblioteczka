@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, frontNote, keepKnown, newDraft, readLookup, readScan, withCheckedIsbns, withPhoto,
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, frontNote, keepKnown, newDraft, readLookup, readScan, saveErrorMessage, withCheckedIsbns, withPhoto,
 } from '../js/scanflow.js';
 
 const SERIES = '9788365229878', VOL = '9788365229939', OTHER = '9788380012080', EN = '9781975324193';
@@ -131,4 +131,10 @@ test('frontNote: says what is known', () => {
   assert.match(frontNote(newDraft({ title: 'Lorem', seriesIsbns: [SERIES], isbn: VOL })), /„Lorem”/);
   assert.match(frontNote(newDraft({ isbn: VOL })), new RegExp(VOL));
   assert.match(frontNote(newDraft()), /Nie wiem/);
+});
+
+test('save errors: own messages, anything unknown may be repeated', () => {
+  assert.match(saveErrorMessage('permission-denied'), /nie może zapisywać/);
+  assert.match(saveErrorMessage('timeout'), /nie wiem, czy/);
+  for (const code of ['unavailable', undefined]) assert.match(saveErrorMessage(code), /nie zapisze się dwa razy/);
 });

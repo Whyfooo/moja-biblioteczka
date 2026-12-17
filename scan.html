@@ -134,13 +134,15 @@ import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from ".
 import { parseIsbn } from "./js/inputs.js";
 import { hasCamera, openCamera, shrinkPhoto } from "./js/photo.js";
 import { createScanApi } from "./js/scanapi.js";
-import { formTexts } from "./js/scandoc.js";
+import { checkNewSeries, findDuplicates, formTexts, readFields } from "./js/scandoc.js";
 import {
-  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, frontNote, keepKnown, newDraft, withCheckedIsbns, withPhoto,
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, frontNote, keepKnown, newDraft, saveErrorMessage, withCheckedIsbns, withPhoto,
 } from "./js/scanflow.js";
-import { fetchSeries } from "./js/scansave.js";
-import { busyScreen, errorScreen, formScreen, liveScreen, photoScreen, pickScreen, seriesScreen } from "./js/scanview.js";
+import { fetchSeries, newId, previewScan, saveScan } from "./js/scansave.js";
+import { busyScreen, doneScreen, errorScreen, formScreen, liveScreen, photoScreen, pickScreen, seriesScreen } from "./js/scanview.js";
 import { matchPublisher, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
+import { fetchSeriesVolumes } from "./js/serverdata.js";
+import { nextOrder } from "./js/shelves.js";
 
 const $ = id => document.getElementById(id);
 const isTrial = new URLSearchParams(location.search).get('proba') === '1';
@@ -344,16 +346,87 @@ function openForm({ book, draft, texts, series, matched = false }) {
       texts: { ...current, remember: matched ? false : current.remember },
       onCancel: () => openForm({ book, draft, texts: current, series, matched }),
     }),
-    onSubmit: () => form.setMessage('Zapis jeszcze nie działa.', true),
+    onSubmit: (current, shown) => submit({ book, draft, series, form, texts: current, shown }),
   });
-  show(form.element);
+  const signal = show(form.element);
+  if (series) warnEarly(book, series, form, signal);
+}
+
+// ---- SAVING ----
+const SAVE_TIMEOUT_MS = 30_000;
+
+/** Fails after a while instead of waiting forever. The work itself goes on, so its effect is then unknown. */
+function withTimeout(promise) {
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject({ code: 'timeout' }), SAVE_TIMEOUT_MS); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Fresh check. The volume from a save that went through without an answer is not a duplicate of itself. */
+async function findRepeated(book, series, values) {
+  const volumes = await fetchSeriesVolumes(series.id);
+  return findDuplicates(volumes.filter(v => v.id !== book.volumeId), values);
+}
+
+/** The warning right after the form opens. Only a convenience: submit checks again and reports errors. */
+async function warnEarly(book, series, form, signal) {
+  const repeated = await findRepeated(book, series, readFields(form.read()).values).catch(() => []);
+  if (!signal.aborted && repeated.length) form.setWarnings(repeated);
+}
+
+async function submit({ book, draft, series, form, texts, shown }) {
+  // A height the series already has is not in the form, so its remembered text does not count.
+  const { heightMm, ...withoutHeight } = texts;
+  const { values, errors } = readFields((series?.heightMm ?? null) === null ? texts : withoutHeight);
+  if (!series) Object.assign(errors, checkNewSeries(texts));
+  form.setErrors(errors);
+  form.setMessage('');
+  if (Object.keys(errors).length) return;
+
+  form.setBusy(true);
+  form.setMessage(isTrial ? 'Sprawdzam…' : 'Zapisuję…');
+  // Both IDs stay the same for this book, so a repeated save replaces the first one.
+  book.volumeId ??= newId('volumes');
+  if (!series) book.newSeriesId ??= newId('series');
+  try {
+    const repeated = series ? await withTimeout(findRepeated(book, series, values)) : [];
+    if (repeated.some(text => !shown.includes(text))) {
+      form.setBusy(false);
+      form.setMessage('');
+      form.setWarnings(repeated);
+      return;
+    }
+    const plan = await withTimeout((isTrial ? previewScan : saveScan)({
+      volumeId: book.volumeId, seriesId: series?.id ?? book.newSeriesId, isNewSeries: !series, order: nextOrder(book.series),
+      draft, texts, values, seriesIsbns: texts.remember ? draft.seriesIsbns : [],
+    }));
+    showDone(book, plan, series?.name ?? plan.newSeries.name);
+  } catch (error) {
+    console.error(error);
+    form.setBusy(false);
+    form.setMessage(saveErrorMessage(error.code), true);
+  }
+}
+
+function showDone(book, { volume, newSeries, seriesUpdate }, name) {
+  const stored = (newSeries ?? seriesUpdate)?.seriesIsbns ? ' ISBN serii zapamiętany.' : '';
+  show(doneScreen({
+    text: isTrial ? 'Tryb próbny: nic nie zapisano.'
+      : `${newSeries ? `Dodano nową serię „${name}” i jej tom ${volume.volNumber}.` : `Dodano tom ${volume.volNumber} do serii „${name}”.`}${stored}`,
+    planned: isTrial && {
+      tom: { id: book.volumeId, ...volume },
+      ...(newSeries && { nowaSeria: { id: book.newSeriesId, ...newSeries } }),
+      ...(seriesUpdate && { zmianaWSerii: { id: volume.seriesId, ...seriesUpdate } }),
+    },
+    onNext: startBook,
+  }));
 }
 
 // ---- AUTH ----
 onAuthStateChanged(auth, user => {
   $('login').hidden = Boolean(user);
   $('logout').hidden = !user;
-  $('view').hidden = !user; // kept, so a lost session does not lose the photo or the form
+  $('view').hidden = !user; // kept, so signing in again goes back to the same photo or form
   if (!user) camera?.close();
   else if (afterLogin) afterLogin();
   else if (!$('view').hasChildNodes()) startBook();
@@ -366,11 +439,7 @@ $('login').addEventListener('submit', async event => {
     $('login-pass').value = '';
   } catch { $('login-error').textContent = 'Nie udało się zalogować. Sprawdź e-mail, hasło i internet.'; }
 });
-$('logout').addEventListener('click', async () => {
-  await signOut(auth);
-  show(document.createElement('div'));
-  $('view').replaceChildren();
-});
+$('logout').addEventListener('click', () => signOut(auth));
 </script>
 </body>
 </html>
