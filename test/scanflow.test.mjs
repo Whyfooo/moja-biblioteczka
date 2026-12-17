@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, frontNote, keepKnown, newDraft, readLookup, readScan, saveErrorMessage, withCheckedIsbns, withPhoto,
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, frontNote, keepKnown, newDraft, readLookup, readScan, readSeries, saveErrorMessage, withCheckedIsbns, withPhoto,
 } from '../js/scanflow.js';
 
 const SERIES = '9788365229878', VOL = '9788365229939', OTHER = '9788380012080', EN = '9781975324193';
@@ -137,4 +137,35 @@ test('save errors: own messages, anything unknown may be repeated', () => {
   assert.match(saveErrorMessage('permission-denied'), /nie może zapisywać/);
   assert.match(saveErrorMessage('timeout'), /nie wiem, czy/);
   for (const code of ['unavailable', undefined]) assert.match(saveErrorMessage(code), /nie zapisze się dwa razy/);
+});
+
+test('a shared number stays the ISBN of the volume and never becomes a series ISBN', () => {
+  const VOL = '9788380969254', SER = '9788380969223';
+  const answer = extra => readLookup({ chosen: null, results: [
+    { isbn: VOL, kind: 'shared', record: { series: 'Lorem', publisher: 'P', relatedIsbns: [{ isbn: SER, series: true }, { isbn: '9788380969261', series: false }] } }, ...extra,
+  ] });
+  for (const extra of [[], [{ isbn: SER, kind: 'series', record: { series: 'Lorem', publisher: 'P' } }]]) {
+    const { step, draft } = afterLookup(answer(extra));
+    assert.deepEqual([step, draft.isbn, draft.title, draft.seriesIsbns], ['front', VOL, 'Lorem', [SER]]);
+  }
+  assert.deepEqual(withCheckedIsbns(newDraft({ unclearIsbns: [VOL] }), answer([])).seriesIsbns, []);
+});
+
+test('afterFront: without a number, a known series still needs it', () => {
+  const known = newDraft({ seriesIsbns: ['9788380969223'] });
+  const scan = values => readScan({ title: 'Lorem', ...values });
+  assert.equal(afterFront(known, scan({})).step, 'front');
+  assert.equal(afterFront(known, scan({ volume: 22 })).step, 'form');
+  assert.equal(afterFront(newDraft(), scan({})).step, 'form');
+});
+
+test('readSeries: checked values only', () => {
+  assert.equal(readSeries(null), null);
+  assert.equal(readSeries({}), null);
+  assert.deepEqual(readSeries({ truncated: 1, volumes: [
+    null, { volume: 'x' }, { volume: 22, isbn: '9788383894959', pages: 192, otherPages: [200, 'x', -1], heightMm: 0, volumeTitle: ' ' }, { volume: 0, isbn: '123', pages: '5' },
+  ] }), { truncated: false, volumes: [
+    { volume: 22, isbn: '9788383894959', volumeTitle: null, pages: 192, otherPages: [200], heightMm: null },
+    { volume: 0, isbn: null, volumeTitle: null, pages: null, otherPages: [], heightMm: null },
+  ] });
 });

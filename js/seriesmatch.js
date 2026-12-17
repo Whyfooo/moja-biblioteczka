@@ -82,3 +82,20 @@ export function matchPublisher(names, series) {
   }
   return names[0] ?? '';
 }
+
+// ---- MEMORY OF ONE SESSION ----
+const titleKey = draft => `${normalizeName(draft.title)}|${normalizeName(draft.publishers[0])}`;
+
+/** Remembers which series the owner chose for the title from the catalogue. `memory` is a Map that lives as long as the page. */
+export function rememberTitle(memory, draft, seriesId) {
+  if (normalizeName(draft.title)) memory.set(titleKey(draft), seriesId);
+}
+
+/** The series chosen before for the same title, or null. Also null when another series fits the title as well (Toradora: manga and novel). */
+export function rememberedSeries(memory, draft, series) {
+  const known = series.find(s => s.id === memory.get(titleKey(draft)));
+  if (!known) return null;
+  const score = s => Math.max(similarity(s.name, draft.title), similarity(s.shortName, draft.title));
+  const own = Math.max(score(known), MIN_SIMILARITY);
+  return series.some(s => s !== known && score(s) >= own) ? null : known;
+}

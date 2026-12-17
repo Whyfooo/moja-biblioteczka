@@ -2,10 +2,10 @@
 // Every failure is a ScanError with a message for the owner, except a cancelled request: that one throws the abort reason.
 import { WORKER_URL } from './config.js';
 import { openLibraryUrl, parseOpenLibrary } from './openlibrary.js';
-import { ScanError, readLookup, readScan } from './scanflow.js';
+import { ScanError, readLookup, readScan, readSeries } from './scanflow.js';
 
 // Longer than the limits in the Worker (30 s for Mistral, 10 s for the library), plus the upload on a slow network.
-const TIMEOUT_MS = { scan: 60_000, lookup: 20_000, openlibrary: 15_000 };
+const TIMEOUT_MS = { scan: 60_000, lookup: 20_000, series: 40_000, openlibrary: 15_000 };
 
 /** `getToken(forceRefresh)` returns the Firebase ID token of the signed-in owner. */
 export function createScanApi({ getToken, fetchImpl = (...args) => fetch(...args), timeouts = TIMEOUT_MS }) {
@@ -53,6 +53,9 @@ export function createScanApi({ getToken, fetchImpl = (...args) => fetch(...args
     /** 1-5 valid ISBNs -> the checked answer, see readLookup. */
     lookup: (isbns, barcodeIsbn, signal) =>
       askWorker('lookup', 'application/json', JSON.stringify({ isbns, barcodeIsbn }), readLookup, signal),
+
+    /** ISBN of a whole series -> its volumes, see readSeries. */
+    series: (isbn, signal) => askWorker('series', 'application/json', JSON.stringify({ isbn }), readSeries, signal),
 
     /** Books that Open Library knows, possibly none. The token is never sent there. */
     openLibrary: (isbns, signal) => send('openlibrary', openLibraryUrl(isbns), {}, signal, async response => {

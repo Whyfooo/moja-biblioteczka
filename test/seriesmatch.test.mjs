@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchPublisher, normalizeName, searchSeries, seriesByIsbn, similarity, suggestSeries } from '../js/seriesmatch.js';
+import { matchPublisher, normalizeName, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, similarity, suggestSeries } from '../js/seriesmatch.js';
 
 const S = (id, name, shortName = name, extra = {}) => ({ id, name, shortName, publisher: 'Waneko', ...extra });
 const all = [
@@ -67,4 +67,28 @@ test('matchPublisher: the owner\'s spelling or the new name', () => {
     [[], ''],
   ];
   for (const [names, expected] of cases) assert.equal(matchPublisher(names, own), expected, names.join());
+});
+
+test('rememberedSeries: the same title goes to the series chosen before, unless two fit', () => {
+  const list = [
+    { id: 'm', name: 'Toradora', shortName: 'Toradora' }, { id: 'n', name: 'Toradora', shortName: 'Toradora LN' },
+    { id: 'z', name: 'Zew Nocy', shortName: 'Zew' }, { id: 'o', name: 'My Youth Romantic Comedy', shortName: 'Oregairu' },
+    { id: 'g', name: 'Tokyo Ghoul', shortName: '' }, { id: 'r', name: 'Tokyo Ghoul Re:', shortName: '' },
+  ];
+  const memory = new Map();
+  const book = title => ({ title, publishers: ['Studio JG'] });
+  assert.equal(rememberedSeries(memory, book('Zew nocy'), list), null);
+  for (const [title, id] of [['Zew nocy', 'z'], ['Toradora!', 'm'], ['Yahari ore no seishun', 'o'], ['Tokyo Ghoul', 'g'], [null, 'z']]) rememberTitle(memory, book(title), id);
+  assert.equal(rememberedSeries(memory, book('ZEW NOCY'), list).id, 'z');
+  assert.equal(rememberedSeries(memory, book('Toradora!'), list), null);
+  assert.equal(rememberedSeries(memory, book('Yahari ore no seishun'), list).id, 'o');
+  assert.equal(rememberedSeries(memory, book('Tokyo Ghoul'), list).id, 'g');
+  assert.equal(rememberedSeries(memory, book(null), list), null);
+  assert.equal(rememberedSeries(memory, book('Zew nocy'), list.slice(0, 2)), null); // deleted series
+});
+
+test('a new series with a similar name is noticed', () => {
+  const list = [{ name: 'Tokyo Ghoul' }, { name: 'Zew Nocy' }];
+  assert.deepEqual(suggestSeries(list, 'Tokyo Ghul').map(s => s.name), ['Tokyo Ghoul']);
+  assert.deepEqual(suggestSeries(list, 'Frieren'), []);
 });

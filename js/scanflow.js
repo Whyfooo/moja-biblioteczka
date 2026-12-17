@@ -54,9 +54,14 @@ export function afterScan(scan) {
   return { step: 'front', draft: newDraft(), badIsbns: scan.isbnsRead };
 }
 
+/** Only the volume number is missing: with it the library can find the volume in its series. */
+export const needsNumber = draft => draft.volume === null && draft.seriesIsbns.length > 0;
+
 /** Next step after the front cover: the form, or the catalogue when an ISBN turned up there after all. */
 export function afterFront(draft, scan) {
-  return draft.isbn === null && scan.isbns.length ? afterScan(scan) : { step: 'form', draft: withPhoto(draft, scan) };
+  if (draft.isbn === null && scan.isbns.length) return afterScan(scan);
+  const read = withPhoto(draft, scan);
+  return { step: needsNumber(read) ? 'front' : 'form', draft: read };
 }
 
 /** Checked answer of POST /lookup, or null when it has an unknown shape. */
@@ -68,7 +73,7 @@ export function readLookup(raw) {
       .map(r => ({ isbn: isbn(r.isbn), series: r.series === true })).filter(r => r.isbn);
     return {
       isbn: isbn(result.isbn),
-      kind: ['volume', 'unnumbered', 'series'].includes(result.kind) ? result.kind : 'none',
+      kind: ['volume', 'unnumbered', 'series', 'shared'].includes(result.kind) ? result.kind : 'none',
       series: text(record.series),
       volume: volumeNumber(record.volume),
       volumeTitle: text(record.volumeTitle),
@@ -107,17 +112,34 @@ export function afterLookup({ chosen, results }, barcodeIsbn = null) {
   }
 
   const unknown = results.filter(r => r.kind === 'none').map(r => r.isbn);
-  const series = results.filter(r => r.kind === 'series');
+  // A shared number is the ISBN of one volume that the library lists in several, so only the volume number is missing.
+  const shared = results.filter(r => r.kind === 'shared');
+  const series = [...results.filter(r => r.kind === 'series'), ...shared];
+  const own = [...unknown, ...shared.map(r => r.isbn)];
   if (!series.length) return unknown.length ? { step: 'openlibrary', isbns: unknown } : { step: 'front', draft: newDraft() };
   // A new release: the library knows the series, but not this volume yet.
   return {
     step: 'front',
     draft: newDraft({
-      isbn: unknown.length === 1 ? unknown[0] : unknown.find(i => i === barcodeIsbn) ?? null,
+      isbn: own.length === 1 ? own[0] : own.find(i => i === barcodeIsbn) ?? null,
       title: series[0].series, publishers: series[0].publisher ? [series[0].publisher] : [],
-      seriesIsbns: series.map(r => r.isbn),
+      seriesIsbns: unique(series.flatMap(r => (r.kind === 'series' ? [r.isbn] : r.related.filter(i => i.series).map(i => i.isbn)))),
     }),
   };
+}
+
+/** Checked answer of POST /series, or null when it has an unknown shape. `volumes` is empty when the ISBN is not of a series. */
+export function readSeries(raw) {
+  if (!isObject(raw) || !Array.isArray(raw.volumes)) return null;
+  const volumes = raw.volumes.filter(isObject).map(v => ({
+    volume: volumeNumber(v.volume),
+    isbn: isbn(v.isbn),
+    volumeTitle: text(v.volumeTitle),
+    pages: positive(v.pages),
+    otherPages: (Array.isArray(v.otherPages) ? v.otherPages : []).map(positive).filter(Boolean),
+    heightMm: positive(v.heightMm),
+  })).filter(v => v.volume !== null);
+  return { volumes, truncated: raw.truncated === true };
 }
 
 /** Next step after Open Library answered. `books` come from parseOpenLibrary. */
@@ -165,7 +187,7 @@ export function frontNote(draft, badIsbns) {
     return `Nie znalazłam ISBN-u, zeskanuj przód.${badIsbns ? ` Odczytano ${badIsbns} ${word}, poprawne 0.` : ''}`;
   }
   if (draft.seriesIsbns.length) {
-    return `Znam serię${draft.title ? ` „${draft.title}”` : ''}, ale nie numer tomu. Zeskanuj przód.`;
+    return `Znam serię${draft.title ? ` „${draft.title}”` : ''}, ale nie numer tomu. Wpisz go albo zeskanuj przód.`;
   }
   return draft.isbn ? `Katalogi nie znają numeru ${draft.isbn}. Zeskanuj przód.` : 'Nie wiem, co to za tom. Zeskanuj przód.';
 }
@@ -195,7 +217,7 @@ const MESSAGES = {
   415: 'Serwer nie rozpoznał formatu zdjęcia. Zrób je jeszcze raz.',
   500: 'Skaner nie jest skonfigurowany na serwerze (brak klucza Mistrala).',
 };
-const SERVICES = { scan: 'Odczyt okładki (Mistral)', lookup: 'Katalog Biblioteki Narodowej', openlibrary: 'Open Library' };
+const SERVICES = { scan: 'Odczyt okładki (Mistral)', lookup: 'Katalog Biblioteki Narodowej', series: 'Katalog Biblioteki Narodowej', openlibrary: 'Open Library' };
 
 export function errorMessage(code, service) {
   if (code === 502) return `${SERVICES[service] ?? 'Usługa'}: chwilowo nie działa. Spróbuj ponownie.`;

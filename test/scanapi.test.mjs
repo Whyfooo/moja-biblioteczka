@@ -91,3 +91,11 @@ test('Open Library: no token, every bad status is its failure, not a Worker mess
   await assert.rejects(setup([json({}, 500)]).api.openLibrary([VOL], never), { code: 502, message: /Open Library/ });
   await fails(setup([json([])]).api.openLibrary([VOL], never), 'answer');
 });
+
+test('series sends one ISBN to the Worker', async () => {
+  const { api, calls } = setup([json({ volumes: [{ volume: 1, pages: 5 }] }), json({}, 502)]);
+  assert.equal((await api.series(VOL, never)).volumes[0].pages, 5);
+  assert.match(calls[0].url, /\/series$/);
+  assert.deepEqual(JSON.parse(calls[0].body), { isbn: VOL });
+  await fails(api.series(VOL, never), 502);
+});
