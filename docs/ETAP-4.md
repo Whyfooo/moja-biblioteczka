@@ -1,7 +1,7 @@
 # Etap 4: skaner tomów (`scan.html`)
 
-**Status (17.12.2026):** plan zatwierdzony przez właściciela w całości, kroki 1–8 zrobione. Czeka na właściciela:
-deploy Workera, **potem** push strony, potem testy na telefonie (niżej). Odstępstwa od planu są w HANDOFF.md.
+**Status (17.12.2026):** **zakończony.** Kroki 1–8 zrobione, Worker wdrożony, strona wypchnięta, testy na telefonie zaliczone
+(„Wyniki testów” niżej). Odstępstwa od planu i propozycje do etapu 4b są w HANDOFF.md.
 
 ## Kontekst
 
@@ -135,6 +135,27 @@ Bez zmian: `js/firebase.js` (pułapka z cache Pages), `js/schema.js`, reguły i 
 
 Pomyłkę usuniesz w panelu. Przy błędzie w danych serii zostaje kopia z punktu 4 i `restore-diff.mjs`.
 
+## Wyniki testów (17.12.2026)
+
+Właściciel, telefon z Androidem, Chrome, po deployu Workera i pushu. Wszystko zgodnie z planem.
+
+| Test | Tryb | Wynik |
+|---|---|---|
+| „Zerowa Maria” 4, tył | próbny | dane z BN; ISBN serii z `relatedIsbns`, choć nie ma go na okładce |
+| Studio JG, tom 10 | próbny | dane z BN, bez ISBN-u serii |
+| „Date A Live” 3 | próbny | rozpoznany z przodu okładki |
+| „Destroy All Humans” 7 | próbny | Open Library: ISBN i numer tomu, bez stron |
+| zdjęcie za daleko | próbny | „zeskanuj przód” |
+| tryb samolotowy | próbny | czytelny błąd |
+| „Chainsaw Man” 22 | **zapis** | z tyłu tylko ISBN serii (ISBN tomu nieczytelny w grafice kodu), numer z przodu. ISBN serii zapamiętany, tom bez ISBN-u, stron i wysokości |
+| „Zew Nocy” 19 (Studio JG) | **zapis** | pełne dane z BN |
+| „Chainsaw Man” 23 | rozpoznanie serii | seria wybrana automatycznie po ISBN-ie zapamiętanym przy tomie 22 |
+
+- Oba zapisane tomy stoją poprawnie na regale.
+- Zdjęcie aparatem czyta trudne kody znacznie lepiej niż podgląd na żywo.
+- Ze zdjęć robionych za daleko nie da się odczytać cyfr.
+- **Bez odnotowanego wyniku** z planu testów: nowa seria (punkt 7) i zdjęcie poziome.
+
 ## Kroki i commity
 
 Testy przed każdym commitem, bez push i bez deployu.
@@ -162,4 +183,5 @@ Testy przed każdym commitem, bez push i bez deployu.
   - Po co: skan istniejących tomów da pary (zmierzona grubość, liczba stron) do kalibracji mm/stronę dla każdego wydawcy.
   - Zasada: uzupełnia tylko puste pola, nigdy nie nadpisuje `manual`.
   - W etapie 4 skan takiego tomu daje tylko ostrzeżenie o powtórzeniu.
+  - Propozycje po testach na telefonie: HANDOFF.md, „Propozycje”.
 - Szacowanie grzbietu z liczby stron (po 4b), potem planer półek.

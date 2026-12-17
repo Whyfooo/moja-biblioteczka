@@ -10,16 +10,16 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 0: kopia zapasowa (`scripts/backup.mjs`) | zrobione, kopia z 14.12.2026 zweryfikowana |
 | Etap 0: reguły i indeksy w repo | zrobione (tylko odzwierciedlenie konsoli, bez deployu) |
 | Etap 0: CLAUDE.md / ARCHITECTURE.md / HANDOFF.md, `.gitignore` | zrobione |
-| Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Na produkcji jest już `/lookup` (sprawdzone preflightem 16.12.2026), ale jeszcze bez `relatedIsbns` z etapu 4 |
-| Etap 3: wszystkie ISBN-y ze skanu, `POST /lookup` z danymi BN i wyborem ISBN-u | zrobione 16.12.2026, `/lookup` odpowiada na produkcji. Wyniku testu na żywo z prawdziwym Mistralem tu nie odnotowano. Integracja: etap 4 |
-| Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. BN wdrożona w kodzie Workera (etap 3), Open Library do zrobienia |
+| Worker skanera (`worker/`, `POST /scan`) | **wdrożony** i sprawdzony na żywo 14.12.2026 (deploy robi właściciel), patrz „Worker na produkcji”. Na produkcji jest też `/lookup` z `relatedIsbns` (deploy właściciela 17.12.2026) |
+| Etap 3: wszystkie ISBN-y ze skanu, `POST /lookup` z danymi BN i wyborem ISBN-u | zrobione 16.12.2026, potwierdzone na żywo z prawdziwym Mistralem 17.12.2026 (testy etapu 4 na telefonie) |
+| Rozpoznanie źródeł metadanych po ISBN (`docs/ISBN-SOURCES.md`) | zrobione, decyzje z 15.12.2026 niżej. BN wdrożona w Workerze (etap 3), Open Library w skanerze (etap 4) |
 | Etap 1: bezpieczne renderowanie (XSS), wspólny moduł (`docs/ETAP-1.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `ce7ecae`). Sprawdzenie ręczne wykazało problemy, patrz „Diagnoza po sprawdzeniu ręcznym” |
 | Przywrócenie bazy sprzed testu (`scripts/restore-diff.mjs`) | **zrobione 15.12.2026**: 103 serie, 608 tomów, 0 sierot, 0 różnic względem kopii sprzed testu |
 | Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione i wypchnięte przez właściciela (`origin/main` = `5d8402b`) |
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
-| Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **kod gotowy (kroki 1–8, v1.9), 17.12.2026. Czeka na właściciela:** deploy Workera, potem push, potem testy na telefonie. Opis w „Etap 4” |
-| **Etap 4b, przed szacowaniem grzbietu:** uzupełnianie ISBN-u i stron w tomach, które już są w bazie | do zrobienia, opis w „Propozycje” |
+| Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
+| **Etap 4b, przed szacowaniem grzbietu:** uzupełnianie ISBN-u i stron w tomach, które już są w bazie, oraz poprawki po testach skanera | do zrobienia, lista w „Propozycje” |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -50,7 +50,7 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   - tył okładki → ISBN 9788380012080, zgodny z egzemplarzem.
 - Plik `okladka.jpg` dawał 415. Najpewniej w środku nie był JPEG-iem (Worker porównuje sygnaturę bajtów z `Content-Type`),
   więc to raczej nie błąd Workera. **Do sprawdzenia.**
-- `workers_dev = true` i `preview_urls = false` są w `wrangler.toml` od 15.12.2026, po ostatnim znanym wdrożeniu. Zadziałają dopiero po następnym deployu.
+- `workers_dev = true` i `preview_urls = false` są w `wrangler.toml` od 15.12.2026, więc objął je deploy z 17.12.2026.
 
 ## Zależności
 
@@ -133,7 +133,7 @@ Pomiary i przykłady odpowiedzi: `docs/ISBN-SOURCES.md`. BN i strategia przy ska
 - **Wysokość z BN** jest w pełnych cm, prawdopodobnie zaokrąglona w górę. Traktować jako przybliżenie, nie pomiar.
 - **Haruhi „Dissociation”** to tom 9 cyklu. Właściciel poprawia to ręcznie w panelu.
 - **Otwarte:** pokrycie zagranicznych light novel w Open Library sprawdzono na 1 tomie, a w biblioteczce jest ich sporo.
-  Do sprawdzenia przy integracji.
+  Przy testach skanera (17.12.2026) doszła jedna angielska manga, „Destroy All Humans” 7: jest ISBN i numer tomu, nie ma liczby stron.
 
 ## Etap 1: decyzje i sprawdzenie (15.12.2026)
 
@@ -244,7 +244,7 @@ Plan zatwierdzony przez właściciela. API i tabela wyników: `worker/README.md`
 - **Bez nowych zależności.** Testy korzystają z przyciętych prawdziwych rekordów BN (CC0) w `worker/test/fixtures/bn.json`.
 
 Sprawdzone: testy z atrapą BN i Mistrala, prawdziwa BN, `wrangler dev` (401, 403, preflight). Poprawną odpowiedź `/lookup` w `wrangler dev`
-sprawdzono z podstawionym logowaniem, bez prawdziwego tokena. **Niesprawdzone:** nowy prompt z prawdziwym Mistralem.
+sprawdzono z podstawionym logowaniem, bez prawdziwego tokena. Nowy prompt z prawdziwym Mistralem potwierdziły testy na telefonie 17.12.2026 („Etap 4”).
 
 Ograniczenia:
 - Numer z pola 490 może dotyczyć serii wydawniczej, a nie mangi. Używany jest tylko, gdy 245 nie ma numeru.
@@ -253,13 +253,17 @@ Ograniczenia:
 
 ## Etap 4: skaner tomów (17.12.2026)
 
-Plan, decyzje i lista testów na telefonie: `docs/ETAP-4.md`. Budowa: ARCHITECTURE, „Skaner”. Bez pusha i bez deployu, w prawdziwej bazie nic nie zapisano.
+Plan, decyzje i lista testów na telefonie: `docs/ETAP-4.md`. Budowa: ARCHITECTURE, „Skaner”. Wdrożony i wypchnięty przez właściciela 17.12.2026.
 Nowe, opcjonalne pole serii `seriesIsbns`. `schemaVersion` zostaje 2, bez migracji, starsza strona to pole ignoruje.
 
-**Dla właściciela, w tej kolejności:**
-1. Deploy Workera: w `worker/` `npx wrangler deploy` (dochodzi `relatedIsbns`, `workers_dev`, `preview_urls`).
-2. `git push`, odczekać 15 minut (cache Pages: nowe strony potrzebują nowego `js/config.js`).
-3. Testy z `docs/ETAP-4.md`, najpierw `scan.html?proba=1`.
+**Wyniki testów właściciela (17.12.2026, telefon, Chrome na Androidzie):** wszystko zgodnie z planem, tabela w `docs/ETAP-4.md`, „Wyniki testów”.
+- **Tryb próbny:** BN z ISBN-em serii i bez niego, przód okładki, Open Library, zdjęcie za daleko, tryb samolotowy.
+- **Prawdziwe zapisy:** „Chainsaw Man” 22 i „Zew Nocy” 19, oba stoją poprawnie na regale.
+  Kopie sprzed i po (`backup-2026-12-17-0915.json`, `-0927.json`) różnią się tylko tymi dwoma tomami i uzupełnieniem ich serii:
+  `seriesIsbns` w „Chainsaw Man”, wysokość 190 mm z BN w „Zew Nocy”.
+- **Automatyczne rozpoznanie serii** po zapamiętanym ISBN-ie: „Chainsaw Man” 23, po numerze zapisanym przy tomie 22.
+- **Zdjęcie aparatem czyta trudne kody znacznie lepiej niż podgląd na żywo.** Ze zdjęć robionych za daleko nie da się odczytać cyfr.
+- **„Chainsaw Man” 22 jest w bazie bez ISBN-u, stron i wysokości:** z tyłu czytelny był tylko ISBN serii. Do uzupełnienia w etapie 4b.
 
 **Zrobione inaczej lub ponad plan:**
 - Ekrany są w osobnym `js/scanview.js`, a odczyt listy serii w `js/scansave.js` (nie w `js/serverdata.js`, z powodu cache Pages).
@@ -268,9 +272,9 @@ Nowe, opcjonalne pole serii `seriesIsbns`. `schemaVersion` zostaje 2, bez migrac
 - Gdy zapis trwa ponad 30 s, strona mówi, że nie zna wyniku. Ponowienie jest bezpieczne (to samo ID).
 - Błąd sprawdzania niejasnego ISBN-u serii (`unclearIsbns`) jest pomijany po cichu, bo chodzi tylko o wygodę.
 
-**Sprawdzone:** testy Node; w Firefoksie headless na atrapie wszystkie ścieżki z planu, błędy, kamera (sztuczna), obrót EXIF, rozmiar zdjęcia, zapis, ponowienia,
+**Sprawdzone przed wdrożeniem:** testy Node; w Firefoksie headless na atrapie wszystkie ścieżki z planu, błędy, kamera (sztuczna), obrót EXIF, rozmiar zdjęcia, zapis, ponowienia,
 tryb próbny, XSS. Z prawdziwym Firebase tylko odczyty (lista serii, `previewScan`), z prawdziwym Open Library jedno zapytanie.
-**Niesprawdzone:** prawdziwa transakcja, Worker i Mistral z tej strony (potrzebny token), Chrome na Androidzie, prawdziwy aparat.
+**Bez odnotowanego wyniku:** zapis nowej serii ze skanera na prawdziwej bazie i zdjęcie poziome z telefonu (oba sprawdzone tylko na atrapie).
 
 **Ograniczenia:** powtórzony ISBN jest wykrywany tylko w wybranej serii. Nowa seria nie sprawdza, czy taka nazwa już jest.
 Gdy zapis nowej serii dojdzie bez odpowiedzi, a przed ponowieniem wybierzesz inną serię, w bazie zostanie pusta nowa seria (usuń ją w panelu).
@@ -283,6 +287,15 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 - **Etap 4b, przed szacowaniem grzbietu (decyzja właściciela, 16.12.2026):** skan tomu, który już jest w bazie, uzupełnia ISBN i liczbę stron.
   Da to pary (zmierzona grubość, liczba stron) do kalibracji mm/stronę dla każdego wydawcy. Uzupełnia tylko puste pola, nigdy nie nadpisuje `manual`.
   W skanerze jako opcja „Uzupełnij ten tom”, z której skorzysta też etap „Obrazy” (zdjęcie grzbietu).
+  Propozycje właściciela po testach skanera (17.12.2026), **jeszcze bez specyfikacji i bez kodu**:
+  1. **ISBN serii + numer tomu → rekord tomu z BN.** Gdy z tyłu jest tylko ISBN serii, a numer tomu przychodzi z przodu albo z ręki,
+     zapytać BN o rekordy serii i wybrać ten z tym numerem. Wypełnia ISBN tomu, strony i wysokość.
+     Przypadek testowy: „Chainsaw Man” 22, ISBN serii `9788380969223`.
+     Potrzebna zmiana w Workerze: BN nie ma CORS, a `/lookup` dla ISBN-u serii nie zwraca listy tomów. Nie pomoże tam, gdzie BN nie zna ISBN-u serii (Studio JG).
+  2. **„Uzupełnij ten tom”** dla tomów z bazy (opis wyżej), w tym uzupełnienie „Chainsaw Man” 22.
+  3. **Podgląd na żywo:** ramka „tu ustaw kod kreskowy” jako podpowiedź odległości.
+  4. **Nowa seria:** sprawdzanie, czy seria o podobnej nazwie już istnieje.
+  5. **Do obserwacji:** „Anuluj” w formularzu bez pytania. Na razie bez zmian.
 - **Etap „Obrazy” (właściciel, 16.12.2026):** okładki i grzbiety razem, ze wspólnym zapisem przez commit wykonywany przez Workera, z podglądem i potwierdzeniem.
   - **Okładki:** angielskie z Open Library po angielskim tytule serii i numerze tomu, zapis do `covers/`.
   - **Grzbiet:** po rozpoznaniu tomu w skanerze opcjonalne zdjęcie, ręczne dopasowanie czterech rogów, wyprostowanie perspektywy (transformacja rzutowa, bez zależności),
@@ -316,12 +329,12 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 
 1. (opcjonalnie) ograniczyć `apiKey` do domeny w Google Cloud Console.
 2. Etap 2: sprawdzenie stron po migracji (lista w `docs/ETAP-2.md`), potem faza C, nie wcześniej niż 23.12.2026.
-3. Dodać tomy Oregairu 10.5 i 14.5 (numery z kropką), okładki już są w `covers/`.
+3. Oregairu: tom 10.5 jest w bazie od 17.12.2026 (kopia z 9:15), ale bez okładki (`covers/oregairu_105` czeka). Tomu 14.5 w tej kopii nie ma.
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Etap 4: deploy Workera, push i testy na telefonie (właściciel), potem 4b i szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
-8. Worker: test na żywo „Zerowej Marii” 6 (komendy w `worker/README.md`), deploy przez właściciela (też nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415).
+7. Etap 4b (najpierw specyfikacja), potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+8. Worker: test na żywo „Zerowej Marii” 6, czyli trzech numerów na okładce (na telefonie sprawdzono tom 4), i sprawdzenie `okladka.jpg` (415).
 
 ## Commity
 
@@ -373,4 +386,5 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 | `69e4084` | 16.12.2026 | HANDOFF: zdjęcia grzbietów także dla tomów z bazy |
 | `c17c622` | 17.12.2026 | 4: zdjęcia, kamera, zapytania, błędy (`js/photo.js`, `js/scanapi.js`) |
 | `c739325` | 17.12.2026 | 4: zapis transakcją, tryb próbny (`js/scansave.js`) |
-| (ten commit) | 17.12.2026 | 4: link w panelu, v1.9, dokumenty |
+| `3302365` | 17.12.2026 | 4: link w panelu, v1.9, dokumenty |
+| (ten commit) | 17.12.2026 | Wyniki testów etapu 4 na telefonie, propozycje do etapu 4b |
