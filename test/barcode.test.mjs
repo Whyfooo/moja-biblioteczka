@@ -35,14 +35,19 @@ test('createDetector: only with EAN-13', async () => {
   assert.ok(await createDetector(fake(['qr_code', 'ean_13'])));
 });
 
-test('watchBarcode: goes on after an error, stops when aborted or broken', async () => {
+test('watchBarcode: goes on after errors, stops when aborted', async () => {
+  let broken = 0;
   const run = (answers, signal = new AbortController().signal) => watchBarcode({
     detector: { detect: async () => { const a = answers.shift(); if (!a) throw new Error('not ready'); return a.map(rawValue => ({ rawValue })); } },
-    video: {}, signal, onSame() {}, pause: 0,
+    video: {}, signal, onSame() {}, onBroken() { broken++; }, pause: 0, errorPause: 0,
   });
   assert.equal(await run([null, [A], null, [A]]), A);
   assert.equal(await run([[A], [A]], AbortSignal.abort()), null);
   const original = console.error;
   console.error = () => {};
-  try { assert.equal(await run([]), null); } finally { console.error = original; }
+  try {
+    assert.equal(broken, 0);
+    assert.equal(await run([...Array(7).fill(null), [A], [A]]), A); // told once, and works again when the detector does
+    assert.equal(broken, 1);
+  } finally { console.error = original; }
 });

@@ -284,6 +284,7 @@ async function startLive(book) {
   const isbn = await watchBarcode({
     detector, video: opened.video, ignored: session.codes, signal: live,
     onSame: isSame => screen.setHint(isSame ? 'To tom sprzed chwili. Weź następny.' : undefined),
+    onBroken: () => screen.setHint('Odczyt kodu nie działa. Użyj „Pstryk”.'),
   });
   if (!isbn || live.aborted || isSnapped) return;
   isSnapped = true;

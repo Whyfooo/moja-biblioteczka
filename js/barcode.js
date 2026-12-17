@@ -4,6 +4,9 @@ import { parseIsbn } from './inputs.js';
 /** So many empty pictures in a row mean that the book is gone (about 1.5 s). */
 const EMPTY_LIMIT = 10;
 const PAUSE_MS = 120;
+/** After so many errors in a row the owner is told. Reading goes on, only more slowly. */
+const ERROR_LIMIT = 5;
+const ERROR_PAUSE_MS = 1000;
 
 /**
  * Decides when a code is certain. `ignored` is a Set of ISBNs of the previous volume, which usually still lies in front of the camera:
@@ -36,11 +39,14 @@ export async function createDetector(Detector = globalThis.BarcodeDetector) {
   }
 }
 
-/** Looks at `video` until a code is certain or `signal` is aborted. Returns the ISBN, or null. `onSame` tells that the previous book is still there. */
-export async function watchBarcode({ detector, video, ignored, signal, onSame, pause = PAUSE_MS }) {
+/**
+ * Looks at `video` until a code is certain (returns the ISBN) or `signal` is aborted (returns null).
+ * `onSame(isSame)`, after every picture: is the previous book still there. `onBroken()`, after many errors in a row: reading does not work now.
+ */
+export async function watchBarcode({ detector, video, ignored, signal, onSame, onBroken = () => {}, pause = PAUSE_MS, errorPause = ERROR_PAUSE_MS }) {
   const read = createCodeFilter(ignored);
   let failures = 0;
-  while (!signal.aborted && failures < 5) {
+  while (!signal.aborted) {
     try {
       const codes = await detector.detect(video);
       failures = 0;
@@ -49,10 +55,11 @@ export async function watchBarcode({ detector, video, ignored, signal, onSame, p
       if (isbn) return isbn;
       onSame(isSame);
     } catch (error) {
+      if (signal.aborted) return null;
       failures++; // the video may not be ready yet
-      if (failures === 5) console.error(error);
+      if (failures === ERROR_LIMIT) { console.error(error); onBroken(); }
     }
-    await new Promise(resolve => { setTimeout(resolve, pause); });
+    await new Promise(resolve => { setTimeout(resolve, failures < ERROR_LIMIT ? pause : errorPause); });
   }
   return null;
 }
