@@ -60,8 +60,8 @@
   .frame[data-side="front"] { aspect-ratio: 3 / 4; height: 38vh; align-self: center; }
   .frame::before { content: ''; position: absolute; inset: 1rem; border: 2px dashed var(--gold-dim); border-radius: 4px; pointer-events: none; }
   .frame-hint { max-width: 15rem; padding: 0 2rem; text-align: center; font-size: 0.9rem; color: var(--text-dim); }
-  .frame-live, .frame-live[data-side="front"] { aspect-ratio: auto; height: 60vh; align-self: stretch; background: #000; }
-  .video-box { position: relative; display: grid; aspect-ratio: var(--ratio, 0.75); width: min(100%, 60vh * var(--ratio, 0.75)); }
+  .frame-live, .frame-live[data-side="front"] { aspect-ratio: auto; height: var(--live-height, 60vh); align-self: stretch; background: #000; }
+  .video-box { position: relative; display: grid; aspect-ratio: var(--ratio, 0.75); width: min(100%, var(--live-height, 60vh) * var(--ratio, 0.75)); }
   .video-box video { width: 100%; height: 100%; object-fit: contain; }
   .target { position: absolute; top: 50%; left: 50%; width: var(--target, 45%); aspect-ratio: 37 / 26; transform: translate(-50%, -50%); border: 2px solid var(--gold); border-radius: 4px; box-shadow: 0 0 0 100vmax rgba(0,0,0,0.35); pointer-events: none; }
   .target span { position: absolute; top: calc(100% + 0.4rem); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 0.85rem; color: #fff; text-shadow: 0 1px 3px #000; }
@@ -131,6 +131,13 @@
   .rest-row strong { display: flex; justify-content: space-between; gap: 1rem; }
   .rest-row .choice-text .pages { font-size: 0.9rem; color: var(--text); }
   pre { background: var(--bg2); padding: 0.75rem; border-radius: 4px; font: 0.75rem/1.5 'JetBrains Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .screen:has(.diag) .frame-live { --live-height: 28vh; }
+  .diag { flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem 0.75rem 0.75rem; background: var(--bg2); border-radius: 4px; font-size: 0.8rem; }
+  .diag-head { display: flex; align-items: center; justify-content: space-between; }
+  .diag-rows { display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.3rem 0.6rem; overflow-wrap: anywhere; }
+  .diag-rows dt { color: var(--text-dim); }
+  .diag-rows dd { min-width: 0; }
+  .diag-picture { max-width: 100%; align-self: center; }
   #login { display: flex; flex-direction: column; gap: 1rem; padding-top: 2rem; }
 </style>
 </head>
@@ -177,6 +184,8 @@ import { volumesWord, parseVolumeNumber } from "./js/volumes.js";
 const $ = id => document.getElementById(id);
 const isTrial = new URLSearchParams(location.search).get('proba') === '1';
 $('trial').hidden = !isTrial;
+const diag = isTrial ? (await import("./js/previewdiag.js")).createDiagnostics() : null; // why barcodes are not read from the preview
+let isDiagOn = false;          // after the first live preview the panel stays on every screen, so it can be read after a photo too
 
 const api = createScanApi({ getToken: forceRefresh => auth.currentUser.getIdToken(forceRefresh) });
 
@@ -213,6 +222,7 @@ function show(element) {
   camera = null;
   afterLogin = null;
   $('view').replaceChildren(element);
+  if (isDiagOn) element.querySelector('.actions')?.before(diag.element);
   window.scrollTo(0, 0);
   element.querySelector('h1')?.focus({ preventScroll: true }); // screen readers announce the new screen
   return job.signal;
@@ -237,7 +247,10 @@ function askForPhoto(book, note = book.note) {
   };
   show(photoScreen({
     side: book.side, note, saved: book.saved, live: hasCamera(),
-    onFile: file => { setPhoto(book, file); follow(book, { step: 'shrink', file }); },
+    onFile: file => {
+      if (isDiagOn && book.side === 'back') createDetector().then(detector => diag.checkPhoto(file, detector));
+      setPhoto(book, file); follow(book, { step: 'shrink', file });
+    },
     onLive: () => { session.codes.clear(); startLive(book); },
     onIsbn: text => {
       const isbn = parseIsbn(text);
@@ -276,6 +289,10 @@ async function startLive(book) {
       } catch (error) { if (!live.aborted) askForPhoto(book, error.message); }
     },
   });
+  if (diag && book.side === 'back') {
+    isDiagOn = true;
+    detector = diag.watch(opened.video, detector);
+  }
   const live = show(screen.element);
   if (book.side === 'back') session.live = true;
   camera = { stop: opened.stop, close: () => askForPhoto(book) };

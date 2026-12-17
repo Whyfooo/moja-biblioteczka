@@ -29,9 +29,10 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/complete.js` | Czyste: uzupełnianie tomów z bazy. `findExisting`, co pokazać, co zapisać (`completionPatch`, `rowPatch`), lista całej serii, zmiana numeru tomu. |
 | `js/serieslist.js` | Czyste: rekordy BN z `/series` → jeden wpis na tom (`listVolumes`). |
 | `js/completeview.js`, `js/completesave.js` | Ekrany uzupełniania; odczyty i transakcje uzupełniania z wersjami próbnymi. |
-| `js/barcode.js` | Kody kreskowe z podglądu: `BarcodeDetector` i filtr odczytów. |
+| `js/barcode.js` | Kody kreskowe z podglądu: `BarcodeDetector` i filtr odczytów. Po 5 błędach z rzędu zgłasza `onBroken` i próbuje dalej, co sekundę. |
+| `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `complete`, `serieslist`, `barcode`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `complete`, `serieslist`, `barcode`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |

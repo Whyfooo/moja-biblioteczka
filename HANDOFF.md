@@ -19,7 +19,7 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
 | Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
-| Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). **Otwarte:** kod kreskowy z podglądu nie odczytał się ani razu. Opis w „Etap 4b” |
+| Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). **Otwarte:** kod kreskowy z podglądu nie odczytał się ani razu. Diagnostyka (v1.10.1) gotowa lokalnie, czeka na push i zrzuty z telefonu. Opis w „Etap 4b” |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -306,7 +306,14 @@ i 21 pozostałych tomów (18 z ISBN-em).
 (`isbn`, `pages`, `sources.pages: "bn"`; bez ISBN-u dla 3, 5 i 11). `spineMm` i inne serie bez zmian, zgodnie z oczekiwaniami.
 
 **Otwarty problem:** automatyczny odczyt kodu z podglądu nie złapał ani jednego kodu, wszystkie skany poszły przez „Zrób zdjęcie”. Przyczyna nieznana.
-W kodzie widać, że awarii nie da się dziś zauważyć: `createDetector` nie podaje powodu braku czytnika, a `watchBarcode` po 5 błędach z rzędu kończy pracę i zostawia napis „Kod odczyta się sam”.
+Właściciel widział w podglądzie napis „Kod odczyta się sam”, więc Chrome podał czytnik z `ean_13`. Zostają: błędy przy czytaniu, rozdzielczość, ostrość, wybór kamery albo filtr.
+
+- **Runda 1 (v1.10.1, zrobiona):** skaner mówi, gdy przeglądarka nie ma czytnika albo czytanie zgłasza błędy; po błędach próbuje dalej (wcześniej kończył po cichu).
+  W trybie próbnym pod podglądem jest panel `js/previewdiag.js`: próby w całej klatce i w wycinku wokół ramki, wycinek piksel w piksel, kamera, ostrość, zoom, ostatni błąd i ten sam czytnik na zdjęciu z aparatu.
+  Odczyt z samego wycinka tylko się liczy i nie uruchamia skanu, żeby panel pokazywał zachowanie bez diagnostyki.
+- **Runda 2 (v1.11, czeka na wyniki z telefonu):** jedna poprawka według tabeli w `docs/ETAP-4B.md`.
+- **Sprawdzone** tylko na sztucznym czytniku i kamerze w Firefoksie (`tmp/atrapa/s5.mjs`) i testami Node.
+
 **Nie zgłoszono wyniku:** ostrzeżenie przy nowej serii „Tokyo Ghul”, tryb samolotowy, odległość przy ramce.
 
 **Ograniczenia:** BN nie ma tomu 23 Chainsaw Mana. Seria z dwoma ISBN-ami serii pyta BN tylko o jeden. Wysokość serii pochodzi z pierwszego uzupełnionego tomu.
@@ -418,4 +425,6 @@ W kodzie widać, że awarii nie da się dziś zauważyć: `createDetector` nie p
 | `d0425a9` | 17.12.2026 | 4b: podpięcie kroków, zapis (`js/completesave.js`) |
 | `4291851` | 17.12.2026 | 4b: kody kreskowe (`js/barcode.js`) |
 | `841fe7c` | 17.12.2026 | 4b: v1.10, dokumenty |
-| (ten commit) | 17.12.2026 | Wyniki testów etapu 4b na telefonie |
+| `dfc81f7` | 17.12.2026 | Wyniki testów etapu 4b na telefonie |
+| `4cc5f3c` | 17.12.2026 | 4b: komunikaty o braku i awarii czytnika kodów |
+| (ten commit) | 17.12.2026 | 4b: diagnostyka podglądu w trybie próbnym, v1.10.1 |

@@ -156,6 +156,24 @@ Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, 
 
 `spineMm` bez zmian, żadnych innych serii. Wynik zgodny z oczekiwaniami.
 
+## Odczyt kodów z podglądu: diagnostyka i poprawka
+
+**Test na telefonie** (po pushu i 15 minutach), `scan.html?proba=1`:
+
+1. „Podgląd na żywo”, kod w ramce przez ok. 10 sekund, „Zatrzymaj”, przewinięcie do panelu i zrzut ekranu.
+2. „Licz od nowa” i to samo z innej odległości: ok. 10, 15 i 25 cm.
+3. „Wyłącz podgląd”, „Zrób zdjęcie” tego samego kodu i zrzut wiersza „Zdjęcie z aparatu”.
+
+| Wynik | Poprawka w rundzie 2 |
+|---|---|
+| Same błędy | klatka skopiowana na `canvas` zamiast wideo |
+| Niska rozdzielczość (kod powinien mieć co najmniej 190 px) | wyższe wymagania w `getUserMedia` |
+| Wycinek czyta, cała klatka nie | czytanie wycinka, co kilka prób całej klatki |
+| Wycinek nieostry | ciągła ostrość, a gdy kamera jej nie ma: większa odległość i zoom |
+| Zła kamera (szerokokątna) | wybór innej tylnej kamery |
+| Kod znaleziony w całej klatce, ale skan nie rusza | poprawka filtra dwóch zgodnych odczytów |
+| Kodu nie ma nawet na zdjęciu | winny czytnik; ZXing to nowa zależność i osobna decyzja |
+
 ## Kroki i commity
 
 Testy przed każdym commitem, bez push i deployu.
