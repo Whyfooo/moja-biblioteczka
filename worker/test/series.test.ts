@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchRecords, type BnRecord } from "../src/bn.ts";
+import { fetchRecords } from "../src/bn.ts";
 import { classify } from "../src/choose.ts";
 import type { Env } from "../src/env.ts";
 import { handle } from "../src/index.ts";
-import { seriesVolumes, type SeriesAnswer } from "../src/series.ts";
+import { isbn10From13 } from "../src/isbn.ts";
+import type { SeriesPortion } from "../src/series.ts";
 import { bnFixtures, fakeBn } from "./helpers.ts";
 
 const env: Env = {
@@ -19,78 +20,70 @@ function req(body: unknown, headers: Record<string, string> = {}) {
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
-async function ask(isbn: string, fetchImpl = fakeBn()): Promise<SeriesAnswer> {
-  const r = await handle(req({ isbn }), env, { verify: allow, fetchImpl });
+async function ask(isbn: string, since?: string, fetchImpl = fakeBn()): Promise<SeriesPortion> {
+  const r = await handle(req({ isbn, ...(since && { since }) }), env, { verify: allow, fetchImpl });
   assert.equal(r.status, 200);
-  return (await r.json()) as SeriesAnswer;
+  return (await r.json()) as SeriesPortion;
 }
 
-test("Chainsaw Man 22 from the series ISBN, although its record is the 40th", async () => {
-  const answer = await ask(CHAINSAW);
-  assert.deepEqual([answer.kind, answer.publisher, answer.truncated], ["series", "Waneko", false]);
-  assert.deepEqual(answer.volumes.map((v) => v.volume), Array.from({ length: 22 }, (_, i) => i + 1));
-  assert.deepEqual(answer.volumes[21], {
-    volume: 22, isbn: "9788383894959", volumeTitle: null, year: 2026, pages: 192, otherPages: [], heightMm: 200,
+test("Chainsaw Man in two portions, volume 22 with its own ISBN", async () => {
+  const first = await ask(CHAINSAW);
+  assert.equal(first.records.length, 40);
+  assert.deepEqual(first.records[39], {
+    volume: 22, volumeTitle: null, year: 2026, pages: 192, heightMm: 200,
+    isbns: [{ isbn: "9788383894959", series: false }, { isbn: CHAINSAW, series: true }],
   });
+  assert.equal(first.next, "1000007928889");
+  const second = await ask(CHAINSAW, first.next!);
+  assert.deepEqual([second.records.length, second.next], [5, null]);
 });
 
-test("an ISBN that BN lists in several volumes is given to none of them", async () => {
-  const { volumes } = await ask(CHAINSAW);
-  const isbn = (n: number) => volumes[n - 1].isbn;
-  assert.deepEqual([3, 4, 5].map(isbn), [null, "9788380969261", null]); // 9788380969254 is in 3, 4 and 5
-  assert.deepEqual([11, 14].map(isbn), [null, "9788382424546"]);
-  assert.ok(volumes.every((v) => v.isbn !== CHAINSAW && v.pages));
+test("a number that BN lists in several volumes is shared in /lookup", async () => {
   const shared = { "9788380969254": bnFixtures[CHAINSAW].filter((b) => JSON.stringify(b).includes("9788380969254")) };
   assert.equal(classify("9788380969254", await fetchRecords("9788380969254", fakeBn([], shared))), "shared");
 });
 
-test("Zerowa Maria: the series note is only in some records", async () => {
-  const { volumes } = await ask("9788365229878");
-  assert.deepEqual(volumes.map((v) => [v.volume, v.isbn, v.pages])[5], [6, "9788365229939", 162]);
-  assert.equal(volumes.length, 7);
+test("the old number is asked for too; an unknown one gives nothing", async () => {
+  assert.ok((await ask("9788389505132")).records.length > 1); // Chobits, catalogued as ISBN-10
+  assert.deepEqual(await ask("9781975324193"), { records: [], next: null });
 });
 
-test("the old number is asked for too; a volume ISBN and an unknown one give no volumes", async () => {
-  assert.ok((await ask("9788389505132")).volumes.length > 1); // Chobits, catalogued as ISBN-10
-  const one = await ask("9788365229939");
-  assert.deepEqual([one.kind, one.volumes], ["volume", []]);
-  assert.deepEqual(await ask("9781975324193"), { kind: "none", series: null, publisher: null, truncated: false, volumes: [] });
-});
-
-test("page counts that differ: the newest record first, the rest listed", () => {
-  const rec = (id: string, year: number, pages: number | null): BnRecord => ({
-    id, series: "S", volume: 6, volumeTitle: null, publisher: "P", year, pages, heightMm: null, isbns: [{ isbn: "9788365229939", series: false }],
+test("portions: both forms of the number in one order, nothing lost or repeated, the address from the answer is not followed", async () => {
+  const bib = (id: number) => ({
+    id, publicationYear: "2020",
+    marc: { fields: [{ "020": { subfields: [{ a: CHAINSAW }] } }, { "245": { subfields: [{ a: "S" }, { n: String(id) }] } }] },
   });
-  const [v] = seriesVolumes(CHAINSAW, [rec("1", 2015, 217), rec("2", 2020, 218), rec("3", 2018, null)]);
-  assert.deepEqual([v.pages, v.otherPages, v.isbn], [218, [217], "9788365229939"]);
-  assert.equal(seriesVolumes(CHAINSAW, [rec("1", 2015, 217), rec("2", 2020, null)])[0].pages, 217);
-});
-
-test("paging: continues after the last ID, never follows the address from the answer, stops after 3 pages", async () => {
-  const many = (count: number) => Array.from({ length: count }, (_, i) => ({
-    id: 1000 + i, publicationYear: "2020",
-    marc: { fields: [{ "020": { subfields: [{ a: CHAINSAW }, { q: "(seria)" }] } }, { "245": { subfields: [{ a: "S" }, { n: String(i + 1) }] } }] },
-  }));
-  const run = async (count: number) => {
+  const range = (from: number, count: number, step = 1) => Array.from({ length: count }, (_, i) => bib(from + i * step));
+  const run = async (data: Record<string, unknown[]>) => {
     const urls: string[] = [];
-    const bn = fakeBn([], { [CHAINSAW]: many(count) });
-    const answer = await ask(CHAINSAW, (async (url: string) => { urls.push(url); return bn(url); }) as unknown as typeof fetch);
-    return { answer, pages: urls.filter((u) => u.includes(CHAINSAW)) };
+    const bn = fakeBn([], data);
+    const fetchImpl = (async (url: string) => { urls.push(url); return bn(url); }) as unknown as typeof fetch;
+    const volumes: (number | null)[] = [];
+    let since: string | undefined;
+    let portions = 0;
+    do {
+      const answer = await ask(CHAINSAW, since, fetchImpl);
+      assert.ok(answer.records.length <= 40);
+      volumes.push(...answer.records.map((r) => r.volume));
+      since = answer.next ?? undefined;
+      portions++;
+    } while (since && portions < 20);
+    assert.ok(urls.every((u) => u.startsWith("https://data.bn.org.pl/")));
+    return { volumes, portions };
   };
-  const two = await run(150);
-  assert.equal(two.answer.volumes.length, 150);
-  assert.equal(two.answer.truncated, false);
-  assert.match(two.pages[1], /^https:\/\/data\.bn\.org\.pl\/.*limit=100&sinceId=1100$/);
-  const exact = await run(100);
-  assert.deepEqual([exact.answer.volumes.length, exact.answer.truncated, exact.pages.length], [100, false, 2]);
-  const big = await run(400);
-  assert.deepEqual([big.answer.volumes.length, big.answer.truncated, big.pages.length], [300, true, 3]);
+  const old = isbn10From13(CHAINSAW)!;
+  const mixed = await run({ [CHAINSAW]: range(1000, 60, 2), [old]: range(1001, 60, 2) });
+  assert.deepEqual(mixed.volumes, Array.from({ length: 120 }, (_, i) => 1000 + i));
+  const exact = await run({ [CHAINSAW]: range(1000, 40) });
+  assert.deepEqual([exact.volumes.length, exact.portions], [40, 2]);
+  assert.equal((await run({ [CHAINSAW]: range(1000, 39) })).portions, 1);
 });
 
 test("same protection as /lookup: 400, 401, 403, 413, 415, 502, and BN is not asked before the checks", async () => {
   const calls: string[] = [];
   const deps = { verify: allow, fetchImpl: fakeBn(calls) };
-  for (const body of ["x", "null", "[]", {}, { isbn: 5 }, { isbn: "9788365229933" }, { isbn: [CHAINSAW] }, { isbn: `${CHAINSAW}&title=x` }]) {
+  for (const body of ["x", "null", "[]", {}, { isbn: 5 }, { isbn: "9788365229933" }, { isbn: [CHAINSAW] }, { isbn: `${CHAINSAW}&title=x` },
+    { isbn: CHAINSAW, since: 5 }, { isbn: CHAINSAW, since: "1&limit=1" }]) {
     assert.equal((await handle(req(body), env, deps)).status, 400, JSON.stringify(body));
   }
   assert.equal((await handle(req({ isbn: CHAINSAW }), env, { fetchImpl: deps.fetchImpl })).status, 401);

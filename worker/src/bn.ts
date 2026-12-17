@@ -6,9 +6,8 @@ const BN_URL = "https://data.bn.org.pl/api/institutions/bibs.json";
 const TIMEOUT_MS = 10_000;
 /** Enough to tell a series ISBN (many records) from a volume ISBN. */
 const MAX_RECORDS = 20;
-/** The whole series: the largest page BN allows, and at most this many pages. */
-const PAGE_SIZE = 100;
-const MAX_PAGES = 3;
+/** Records of a series in one answer. The free plan allows 10 ms of CPU per request and 80 records take about 8 ms. */
+export const PORTION = 40;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 200;
 
@@ -174,25 +173,6 @@ async function query(number: string, fetchImpl: typeof fetch, limit = MAX_RECORD
   return bibs;
 }
 
-/** Where the next page starts. Built here from the last ID, so the address in the answer is never followed. */
-function nextId(bibs: unknown[]): string {
-  const id = (bibs.at(-1) as { id?: unknown } | null)?.id;
-  if (!/^\d{1,18}$/.test(String(id))) throw new UpstreamError("bn: unexpected record id");
-  return String(BigInt(String(id)) + 1n);
-}
-
-async function queryAll(number: string, fetchImpl: typeof fetch): Promise<{ bibs: unknown[]; truncated: boolean }> {
-  const bibs: unknown[] = [];
-  let sinceId: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const answer = await query(number, fetchImpl, PAGE_SIZE, sinceId);
-    bibs.push(...answer);
-    if (answer.length < PAGE_SIZE) return { bibs, truncated: false };
-    sinceId = nextId(answer);
-  }
-  return { bibs, truncated: true };
-}
-
 /** BN does not convert between ISBN-10 and ISBN-13, and books from before 2007 are catalogued under the old number. */
 function bothForms(isbn: string): string[] {
   const old = isbn10From13(isbn);
@@ -211,8 +191,21 @@ export async function fetchRecords(isbn: string, fetchImpl: typeof fetch = fetch
   return ownRecords(isbn, answers.flat());
 }
 
-/** All records with the given ISBN-13. `truncated`: there are more than MAX_PAGES pages. */
-export async function fetchAllRecords(isbn: string, fetchImpl: typeof fetch = fetch): Promise<{ records: BnRecord[]; truncated: boolean }> {
-  const answers = await Promise.all(bothForms(isbn).map((n) => queryAll(n, fetchImpl)));
-  return { records: ownRecords(isbn, answers.flatMap((a) => a.bibs)), truncated: answers.some((a) => a.truncated) };
+const bibId = (bib: unknown): bigint => {
+  const id = String((bib as { id?: unknown } | null)?.id);
+  if (!/^\d{1,18}$/.test(id)) throw new UpstreamError("bn: unexpected record id");
+  return BigInt(id);
+};
+
+/**
+ * One portion of the records with the given ISBN-13, sorted by ID, from the ID `since`. `next` is where the following portion starts,
+ * or null. It is made here from the last ID, so the address of the next page in the answer is never followed.
+ */
+export async function fetchPortion(isbn: string, since: string | undefined, fetchImpl: typeof fetch = fetch): Promise<{ records: BnRecord[]; next: string | null }> {
+  const answers = await Promise.all(bothForms(isbn).map((n) => query(n, fetchImpl, PORTION, since)));
+  const byId = new Map(answers.flat().map((bib) => [bibId(bib), bib]));
+  const ids = [...byId.keys()].sort((a, b) => (a < b ? -1 : 1));
+  const taken = ids.slice(0, PORTION);
+  const isMore = ids.length > PORTION || answers.some((a) => a.length >= PORTION);
+  return { records: ownRecords(isbn, taken.map((id) => byId.get(id))), next: isMore ? String(taken[taken.length - 1] + 1n) : null };
 }

@@ -128,18 +128,20 @@ export function afterLookup({ chosen, results }, barcodeIsbn = null) {
   };
 }
 
-/** Checked answer of POST /series, or null when it has an unknown shape. `volumes` is empty when the ISBN is not of a series. */
-export function readSeries(raw) {
-  if (!isObject(raw) || !Array.isArray(raw.volumes)) return null;
-  const volumes = raw.volumes.filter(isObject).map(v => ({
-    volume: volumeNumber(v.volume),
-    isbn: isbn(v.isbn),
-    volumeTitle: text(v.volumeTitle),
-    pages: positive(v.pages),
-    otherPages: (Array.isArray(v.otherPages) ? v.otherPages : []).map(positive).filter(Boolean),
-    heightMm: positive(v.heightMm),
-  })).filter(v => v.volume !== null);
-  return { volumes, truncated: raw.truncated === true };
+/** Checked answer of POST /series (one portion), or null when it has an unknown shape. `next` starts the next portion, null = the last one. */
+export function readPortion(raw) {
+  if (!isObject(raw) || !Array.isArray(raw.records)) return null;
+  return {
+    records: raw.records.filter(isObject).map(r => ({
+      volume: volumeNumber(r.volume),
+      volumeTitle: text(r.volumeTitle),
+      year: positive(r.year),
+      pages: positive(r.pages),
+      heightMm: positive(r.heightMm),
+      isbns: (Array.isArray(r.isbns) ? r.isbns : []).filter(isObject).map(i => ({ isbn: isbn(i.isbn), series: i.series === true })).filter(i => i.isbn),
+    })),
+    next: typeof raw.next === 'string' && /^\d{1,18}$/.test(raw.next) ? raw.next : null,
+  };
 }
 
 /** Next step after Open Library answered. `books` come from parseOpenLibrary. */

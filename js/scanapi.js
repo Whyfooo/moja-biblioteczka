@@ -2,10 +2,13 @@
 // Every failure is a ScanError with a message for the owner, except a cancelled request: that one throws the abort reason.
 import { WORKER_URL } from './config.js';
 import { openLibraryUrl, parseOpenLibrary } from './openlibrary.js';
-import { ScanError, readLookup, readScan, readSeries } from './scanflow.js';
+import { ScanError, readLookup, readPortion, readScan } from './scanflow.js';
+import { listVolumes } from './serieslist.js';
 
 // Longer than the limits in the Worker (30 s for Mistral, 10 s for the library), plus the upload on a slow network.
-const TIMEOUT_MS = { scan: 60_000, lookup: 20_000, series: 40_000, openlibrary: 15_000 };
+const TIMEOUT_MS = { scan: 60_000, lookup: 20_000, series: 20_000, openlibrary: 15_000 };
+/** 400 records. Longer than any real series, so it only stops an endless loop. */
+const MAX_PORTIONS = 10;
 
 /** `getToken(forceRefresh)` returns the Firebase ID token of the signed-in owner. */
 export function createScanApi({ getToken, fetchImpl = (...args) => fetch(...args), timeouts = TIMEOUT_MS }) {
@@ -54,8 +57,18 @@ export function createScanApi({ getToken, fetchImpl = (...args) => fetch(...args
     lookup: (isbns, barcodeIsbn, signal) =>
       askWorker('lookup', 'application/json', JSON.stringify({ isbns, barcodeIsbn }), readLookup, signal),
 
-    /** ISBN of a whole series -> its volumes, see readSeries. */
-    series: (isbn, signal) => askWorker('series', 'application/json', JSON.stringify({ isbn }), readSeries, signal),
+    /** ISBN of a whole series -> { volumes, truncated }, see listVolumes. Asked in portions, see worker/README.md. */
+    async series(isbn, signal) {
+      const records = [];
+      let since;
+      for (let i = 0; i < MAX_PORTIONS; i++) {
+        const portion = await askWorker('series', 'application/json', JSON.stringify({ isbn, since }), readPortion, signal);
+        records.push(...portion.records);
+        if (!portion.next) return { volumes: listVolumes(isbn, records), truncated: false };
+        since = portion.next;
+      }
+      return { volumes: listVolumes(isbn, records), truncated: true };
+    },
 
     /** Books that Open Library knows, possibly none. The token is never sent there. */
     openLibrary: (isbns, signal) => send('openlibrary', openLibraryUrl(isbns), {}, signal, async response => {

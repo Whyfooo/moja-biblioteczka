@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, frontNote, keepKnown, newDraft, readLookup, readScan, readSeries, saveErrorMessage, withCheckedIsbns, withPhoto,
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, frontNote, keepKnown, newDraft, readLookup, readPortion, readScan, saveErrorMessage, withCheckedIsbns, withPhoto,
 } from '../js/scanflow.js';
 
 const SERIES = '9788365229878', VOL = '9788365229939', OTHER = '9788380012080', EN = '9781975324193';
@@ -159,13 +159,11 @@ test('afterFront: without a number, a known series still needs it', () => {
   assert.equal(afterFront(newDraft(), scan({})).step, 'form');
 });
 
-test('readSeries: checked values only', () => {
-  assert.equal(readSeries(null), null);
-  assert.equal(readSeries({}), null);
-  assert.deepEqual(readSeries({ truncated: 1, volumes: [
-    null, { volume: 'x' }, { volume: 22, isbn: '9788383894959', pages: 192, otherPages: [200, 'x', -1], heightMm: 0, volumeTitle: ' ' }, { volume: 0, isbn: '123', pages: '5' },
-  ] }), { truncated: false, volumes: [
-    { volume: 22, isbn: '9788383894959', volumeTitle: null, pages: 192, otherPages: [200], heightMm: null },
-    { volume: 0, isbn: null, volumeTitle: null, pages: null, otherPages: [], heightMm: null },
-  ] });
+test('readPortion: checked values only', () => {
+  assert.equal(readPortion(null), null);
+  assert.equal(readPortion({}), null);
+  assert.deepEqual(readPortion({ next: '12&x', records: [null, { volume: 22, isbns: [{ isbn: '9788383894959', series: 1 }, { isbn: 'x' }, 5], pages: '5', year: 2026, heightMm: 0, volumeTitle: ' ' }] }), {
+    next: null, records: [{ volume: 22, volumeTitle: null, year: 2026, pages: null, heightMm: null, isbns: [{ isbn: '9788383894959', series: false }] }],
+  });
+  assert.equal(readPortion({ records: [], next: '1000' }).next, '1000');
 });

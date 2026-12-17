@@ -75,7 +75,7 @@ export function classify(isbn: string, records: BnRecord[]): Kind {
 }
 
 /** The newest record, numbered ones first (a reprint can be catalogued separately). */
-export function bestRecord(records: BnRecord[]): BnRecord {
+function bestRecord(records: BnRecord[]): BnRecord {
   return records.reduce((best, r) => {
     if ((r.volume !== null) !== (best.volume !== null)) return r.volume !== null ? r : best;
     return (r.year ?? 0) > (best.year ?? 0) ? r : best;

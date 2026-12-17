@@ -92,10 +92,18 @@ test('Open Library: no token, every bad status is its failure, not a Worker mess
   await fails(setup([json([])]).api.openLibrary([VOL], never), 'answer');
 });
 
-test('series sends one ISBN to the Worker', async () => {
-  const { api, calls } = setup([json({ volumes: [{ volume: 1, pages: 5 }] }), json({}, 502)]);
-  assert.equal((await api.series(VOL, never)).volumes[0].pages, 5);
+test('series asks for portions until the last one and puts them together', async () => {
+  const record = (volume, pages) => ({ volume, pages, year: 2020, isbns: [] });
+  const { api, calls } = setup([json({ records: [record(2, 5)], next: '1000' }), json({ records: [record(1, 7), record(2, 6)], next: null }), json({ records: [], next: '5' }), json({}, 502)]);
+  const answer = await api.series(VOL, never);
+  assert.deepEqual([answer.truncated, answer.volumes.map(v => [v.volume, v.pages, v.otherPages])], [false, [[1, 7, []], [2, 5, [6]]]]);
   assert.match(calls[0].url, /\/series$/);
-  assert.deepEqual(JSON.parse(calls[0].body), { isbn: VOL });
-  await fails(api.series(VOL, never), 502);
+  assert.deepEqual(calls.map(c => JSON.parse(c.body)), [{ isbn: VOL }, { isbn: VOL, since: '1000' }]);
+  await fails(api.series(VOL, never), 502); // a missing portion would hide that an ISBN is shared
+});
+
+test('series: an endless answer is cut', async () => {
+  const { api, calls } = setup(Array.from({ length: 20 }, () => json({ records: [], next: '5' })));
+  assert.deepEqual(await api.series(VOL, never), { volumes: [], truncated: true });
+  assert.equal(calls.length, 10);
 });

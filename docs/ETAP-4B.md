@@ -27,6 +27,10 @@ Skaner umie dziś tylko dodawać tomy. W bazie jest 612 tomów, a strony i ISBN 
 1. Po skanie jednego tomu skaner proponuje uzupełnienie **wszystkich Twoich tomów tej serii**, z listą do zatwierdzenia.
 2. Kod kreskowy czytany **automatycznie z podglądu** (`BarcodeDetector` w Chrome na Androidzie, bez zależności). „Zrób zdjęcie” zostaje jako zapas.
 
+3. **Zmiana po kroku 6 (zatwierdzona):** `/series` oddaje porcje po 40 rekordów, a listę tomów składa skaner (`js/serieslist.js`).
+   Odczyt 81 rekordów Jujutsu Kaisen zajmował ok. 8 ms z 10 ms procesora w darmowym planie. Aktualne API: `worker/README.md`; opis `/series` niżej jest pierwotny.
+4. „Ten tom ma już wszystko” wymaga stuknięcia „Następny tom”. Ekrany zaakceptowane bez uwag.
+
 ## Ekrany
 
 ```

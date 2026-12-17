@@ -1,7 +1,7 @@
 # Worker: skaner okładek (Mistral) i dane z Biblioteki Narodowej
 
 Cloudflare Worker `moja-biblioteczka-scan`, tylko dla zalogowanego właściciela. `/scan` odczytuje zdjęcie okładki modelem
-wizyjnym Mistrala, `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu, a `/series` zwraca tomy całej serii.
+wizyjnym Mistrala, `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu, a `/series` zwraca rekordy całej serii.
 Używa go `scan.html` (przez `js/scanapi.js`).
 
 ## API
@@ -77,18 +77,18 @@ const res = await fetch(WORKER_URL + "/scan", {
 
 `POST /series`
 
-- Nagłówek `Content-Type: application/json`, treść do 1 KB: `{ "isbn": "9788380969223" }` (ISBN całej serii).
-- Odpowiedź 200:
+- Nagłówek `Content-Type: application/json`, treść do 1 KB: `{ "isbn": "9788380969223", "since": "1000007928889" }`.
+  `isbn` to ISBN całej serii, `since` (opcjonalne) to `next` z poprzedniej odpowiedzi.
+- Odpowiedź 200, najwyżej 40 rekordów BN:
 
 ```json
-{ "kind": "series", "series": "Chainsaw man", "publisher": "Waneko", "truncated": false,
-  "volumes": [{ "volume": 22, "isbn": "9788383894959", "volumeTitle": null, "year": 2026, "pages": 192, "otherPages": [], "heightMm": 200 }] }
+{ "records": [{ "volume": 22, "volumeTitle": null, "year": 2026, "pages": 192, "heightMm": 200,
+                "isbns": [{ "isbn": "9788383894959", "series": false }, { "isbn": "9788380969223", "series": true }] }],
+  "next": "1000007928889" }
 ```
 
-- `kind` jak w `/lookup`. Gdy to nie `series`, lista `volumes` jest pusta.
-- Jeden wpis na numer tomu, dane z najnowszego rekordu. `otherPages`: inne liczby stron z pozostałych rekordów tego tomu.
-- `isbn` to `null`, gdy BN nie podaje go jednoznacznie, np. ten sam numer jest wpisany przy kilku tomach.
-- `truncated: true`: rekordów jest więcej niż 300 i części tomów może brakować.
+- `next: null` oznacza ostatnią porcję. Jeden tom może mieć kilka rekordów, także w różnych porcjach. Listę tomów składa strona (`js/serieslist.js`).
+- Porcje są dlatego, że darmowy plan Cloudflare daje 10 ms procesora na zapytanie, a odczyt 81 rekordów (Jujutsu Kaisen) zajmuje ok. 8 ms.
 
 ## Konfiguracja
 
