@@ -145,7 +145,35 @@ export function withCheckedIsbns(draft, lookup) {
   };
 }
 
-/** An error with a message for the owner. `code` is an HTTP status, 'offline', 'timeout', 'answer' or 'photo'. */
+/** Keeps what earlier steps found out about the same book (its series, ISBN), where the new draft knows nothing. */
+export function keepKnown(known, draft) {
+  const seriesIsbns = unique([...draft.seriesIsbns, ...known.seriesIsbns]).filter(i => i !== draft.isbn);
+  return {
+    ...draft,
+    isbn: draft.isbn ?? known.isbn,
+    title: draft.title ?? known.title,
+    publishers: draft.publishers.length ? draft.publishers : known.publishers,
+    seriesIsbns,
+    unclearIsbns: draft.unclearIsbns.filter(i => !seriesIsbns.includes(i)),
+  };
+}
+
+/** Why the owner has to photograph the front. `badIsbns`: how many numbers were misread, undefined when some were valid. */
+export function frontNote(draft, badIsbns) {
+  if (badIsbns !== undefined) {
+    const word = badIsbns === 1 ? 'numer' : badIsbns < 5 ? 'numery' : 'numerów';
+    return `Nie znalazłam ISBN-u, zeskanuj przód.${badIsbns ? ` Odczytano ${badIsbns} ${word}, poprawne 0.` : ''}`;
+  }
+  if (draft.seriesIsbns.length) {
+    return `Znam serię${draft.title ? ` „${draft.title}”` : ''}, ale nie numer tomu. Zeskanuj przód.`;
+  }
+  return draft.isbn ? `Katalogi nie znają numeru ${draft.isbn}. Zeskanuj przód.` : 'Nie wiem, co to za tom. Zeskanuj przód.';
+}
+
+/**
+ * An error with a message for the owner. `code` is an HTTP status, 'offline', 'timeout', 'answer', 'photo', 'camera'
+ * or 'camera-denied'.
+ */
 export class ScanError extends Error {
   constructor(code, service = 'worker') {
     super(errorMessage(code, service));
@@ -158,6 +186,8 @@ const MESSAGES = {
   timeout: 'Serwer nie odpowiedział na czas. Spróbuj ponownie.',
   answer: 'Serwer odpowiedział w nieznany sposób. Spróbuj ponownie, a jeśli to nie pomoże, wypełnij formularz ręcznie.',
   photo: 'Nie udało się otworzyć zdjęcia. Wybierz plik JPEG, PNG albo WebP.',
+  camera: 'Nie udało się włączyć kamery. Użyj „Zrób zdjęcie”.',
+  'camera-denied': 'Przeglądarka nie ma zgody na kamerę. Włącz ją w ustawieniach strony albo użyj „Zrób zdjęcie”.',
   400: 'Serwer nie przyjął tych numerów ISBN. Wpisz ISBN ręcznie.',
   401: 'Sesja wygasła. Zaloguj się ponownie.',
   403: 'To konto nie ma dostępu do skanera.',

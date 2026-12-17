@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, newDraft, readLookup, readScan, withCheckedIsbns, withPhoto,
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, errorMessage, frontNote, keepKnown, newDraft, readLookup, readScan, withCheckedIsbns, withPhoto,
 } from '../js/scanflow.js';
 
 const SERIES = '9788365229878', VOL = '9788365229939', OTHER = '9788380012080', EN = '9781975324193';
@@ -108,8 +108,27 @@ test('readLookup: malformed answers', () => {
 });
 
 test('errors: own message for each expected code', () => {
-  const codes = [400, 401, 403, 413, 415, 500, 502, 'offline', 'timeout', 'answer', 'photo'];
+  const codes = [400, 401, 403, 413, 415, 500, 502, 'offline', 'timeout', 'answer', 'photo', 'camera', 'camera-denied'];
   assert.equal(new Set(codes.map(c => errorMessage(c, 'scan'))).size, codes.length);
   assert.match(new ScanError(502, 'lookup').message, /Biblioteki Narodowej/);
   assert.match(new ScanError(503, 'scan').message, /503/);
+});
+
+test('keepKnown: earlier series and ISBN stay, newer data wins', () => {
+  const known = newDraft({ isbn: EN, title: 'Lorem', publishers: ['Pub'], seriesIsbns: [SERIES] });
+  const empty = keepKnown(known, newDraft());
+  assert.deepEqual([empty.isbn, empty.title, empty.publishers, empty.seriesIsbns], [EN, 'Lorem', ['Pub'], [SERIES]]);
+  const found = keepKnown(known, newDraft({ isbn: VOL, title: 'Ipsum', publishers: ['X'], seriesIsbns: [SERIES], unclearIsbns: [SERIES, OTHER] }));
+  assert.deepEqual([found.isbn, found.title, found.publishers, found.seriesIsbns, found.unclearIsbns], [VOL, 'Ipsum', ['X'], [SERIES], [OTHER]]);
+  assert.deepEqual(keepKnown(known, newDraft({ isbn: SERIES })).seriesIsbns, []);
+});
+
+test('frontNote: says what is known', () => {
+  assert.equal(frontNote(newDraft(), 0), 'Nie znalazłam ISBN-u, zeskanuj przód.');
+  assert.match(frontNote(newDraft(), 1), /Odczytano 1 numer, poprawne 0/);
+  assert.match(frontNote(newDraft(), 2), /Odczytano 2 numery,/);
+  assert.match(frontNote(newDraft(), 5), /Odczytano 5 numerów,/);
+  assert.match(frontNote(newDraft({ title: 'Lorem', seriesIsbns: [SERIES], isbn: VOL })), /„Lorem”/);
+  assert.match(frontNote(newDraft({ isbn: VOL })), new RegExp(VOL));
+  assert.match(frontNote(newDraft()), /Nie wiem/);
 });

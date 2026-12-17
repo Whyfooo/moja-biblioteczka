@@ -11,6 +11,17 @@ const VOLUME_FIELDS = {
   heightMm: [parseFormatMm, `Zła wysokość: ${FORMAT_HINT}.`],
 };
 
+const asText = value => (value === null ? '' : String(value));
+
+/** First texts of the form. `publisher` is already in the owner's spelling (matchPublisher). */
+export function formTexts(draft, publisher) {
+  return {
+    volNumber: asText(draft.volume), spineMm: '', isbn: asText(draft.isbn), pages: asText(draft.pages), heightMm: asText(draft.heightMm),
+    read: false, remember: true,
+    name: asText(draft.title), shortName: '', type: '', lang: '', publisher, spineColor: '#4a7a5a', spineTextColor: '#c8f0d8',
+  };
+}
+
 /** Texts of the form fields -> { values, errors }, both keyed by field. Save only when `errors` is empty. */
 export function readFields(texts) {
   const values = {}, errors = {};

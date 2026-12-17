@@ -131,32 +131,246 @@
 
 <script type="module">
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
-import { photoScreen } from "./js/scanview.js";
+import { parseIsbn } from "./js/inputs.js";
+import { hasCamera, openCamera, shrinkPhoto } from "./js/photo.js";
+import { createScanApi } from "./js/scanapi.js";
+import { formTexts } from "./js/scandoc.js";
+import {
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, frontNote, keepKnown, newDraft, withCheckedIsbns, withPhoto,
+} from "./js/scanflow.js";
+import { fetchSeries } from "./js/scansave.js";
+import { busyScreen, errorScreen, formScreen, liveScreen, photoScreen, pickScreen, seriesScreen } from "./js/scanview.js";
+import { matchPublisher, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
 
 const $ = id => document.getElementById(id);
 const isTrial = new URLSearchParams(location.search).get('proba') === '1';
 $('trial').hidden = !isTrial;
 
+const api = createScanApi({ getToken: forceRefresh => auth.currentUser.getIdToken(forceRefresh) });
+
+let camera = null;             // running live preview
+let job = new AbortController(); // everything that belongs to the current screen; aborted when another screen appears
+let afterLogin = null;         // what to repeat after signing in again
+
+/** Shows a screen and ends whatever the previous one was doing. Returns the signal of the new screen. */
 function show(element) {
+  job.abort();
+  job = new AbortController();
+  camera?.stop();
+  camera = null;
+  afterLogin = null;
   $('view').replaceChildren(element);
   window.scrollTo(0, 0);
   element.querySelector('h1')?.focus({ preventScroll: true }); // screen readers announce the new screen
+  return job.signal;
+}
+
+// ---- PHOTO ----
+// `book` is the volume being scanned: { side, draft, note, front, series, photoUrl }. `draft` is what is known so far,
+// `front` the answer about its front cover, `series` the owner's series read for this volume.
+function startBook() { askForPhoto({ side: 'back', draft: newDraft(), front: null, series: null, photoUrl: null }); }
+
+function askForPhoto(book, note = book.note) {
+  book.note = note;
+  show(photoScreen({
+    side: book.side, note, live: hasCamera(),
+    onFile: file => { setPhoto(book, file); follow(book, { step: 'shrink', file }); },
+    onLive: () => startLive(book),
+    onIsbn: text => {
+      const isbn = parseIsbn(text);
+      if (!isbn) return 'Zły ISBN: potrzebne 13 lub 10 cyfr z poprawną cyfrą kontrolną.';
+      setPhoto(book, null);
+      follow(book, { step: 'lookup', isbns: [isbn], barcodeIsbn: null });
+    },
+    onBackAgain: book.side === 'front' ? startBook : undefined,
+    onManual: () => fillByHand(book),
+  }));
+}
+
+function setPhoto(book, blob) {
+  if (book.photoUrl) URL.revokeObjectURL(book.photoUrl);
+  book.photoUrl = blob && URL.createObjectURL(blob);
+}
+
+async function startLive(book) {
+  const { signal } = job;
+  let opened;
+  try { opened = await openCamera(); } catch (error) { if (!signal.aborted) askForPhoto(book, error.message); return; }
+  // The owner may have moved on while the browser asked for the permission.
+  if (signal.aborted || document.hidden) { opened.stop(); return; }
+  let isSnapped = false;
+  const live = show(liveScreen({
+    side: book.side, video: opened.video, onStop: () => askForPhoto(book),
+    onSnap: async () => {
+      if (isSnapped) return;
+      isSnapped = true;
+      try {
+        const photo = await opened.snap();
+        if (live.aborted) return;
+        setPhoto(book, photo);
+        follow(book, { step: 'scan', photo });
+      } catch (error) { if (!live.aborted) askForPhoto(book, error.message); }
+    },
+  }));
+  camera = { stop: opened.stop, close: () => askForPhoto(book) };
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) camera?.close(); });
+
+// ---- RECOGNITION ----
+const STEP_TEXT = {
+  shrink: 'Przygotowuję zdjęcie…', scan: 'Czytam okładkę…', lookup: 'Szukam w Bibliotece Narodowej…',
+  openlibrary: 'Szukam w Open Library…', check: 'Sprawdzam ISBN serii…', match: 'Szukam serii u Ciebie…',
+};
+
+// Each step returns the next one. Steps that are not here are screens.
+const STEPS = {
+  shrink: async (book, { file }) => ({ step: 'scan', photo: await shrinkPhoto(file) }),
+
+  async scan(book, { photo }, signal) {
+    const scan = await api.scan(photo, signal);
+    if (book.side === 'back') return afterScan(scan);
+    book.front = scan;
+    return afterFront(book.draft, scan);
+  },
+
+  async lookup(book, { isbns, barcodeIsbn }, signal) {
+    return { ...afterLookup(await api.lookup(isbns, barcodeIsbn, signal), barcodeIsbn), barcodeIsbn };
+  },
+
+  async openlibrary(book, { isbns, barcodeIsbn }, signal) {
+    return afterOpenLibrary(isbns, await api.openLibrary(isbns, signal), barcodeIsbn);
+  },
+
+  // The front is photographed once. If that did not help either, the form opens with what is known.
+  front: (book, { draft, badIsbns }) => ({ step: book.front ? 'form' : 'askFront', draft: keepKnown(book.draft, draft), badIsbns }),
+
+  form: (book, { draft }) => ({ step: 'match', draft: withPhoto(keepKnown(book.draft, draft), book.front) }),
+
+  async match(book, { draft }) {
+    book.series ??= await fetchSeries();
+    // Stored numbers were checked before, so an unclear one that is among them needs no checking.
+    const matches = seriesByIsbn(book.series, [...draft.seriesIsbns, ...draft.unclearIsbns]);
+    if (matches.length === 1) return { step: 'edit', draft, series: matches[0] };
+    if (!matches.length && draft.unclearIsbns.length) return { step: 'check', draft };
+    return { step: 'chooseSeries', draft, suggested: matches.length ? matches : suggestSeries(book.series, draft.title) };
+  },
+
+  // Only saves the owner some typing later, so a failure is not worth stopping for.
+  async check(book, { draft }, signal) {
+    const isbns = draft.unclearIsbns.slice(0, 5);
+    const answer = await api.lookup(isbns, null, signal).catch(() => ({ results: [] }));
+    return { step: 'match', draft: withCheckedIsbns(draft, answer) };
+  },
+};
+
+const SCREENS = {
+  askFront(book, { draft, badIsbns }) {
+    Object.assign(book, { side: 'front', draft });
+    askForPhoto(book, frontNote(draft, badIsbns));
+  },
+  pick: (book, { drafts }) => show(pickScreen({
+    drafts,
+    onPick: draft => follow(book, { step: 'form', draft }),
+    onNone: () => follow(book, { step: 'front', draft: newDraft() }),
+  })),
+  chooseSeries: (book, { draft, suggested }) => {
+    const texts = formTexts(draft, matchPublisher(draft.publishers, book.series));
+    chooseSeries({ book, draft, suggested, texts, onCancel: startBook });
+  },
+  edit: (book, { draft, series }) => {
+    const texts = formTexts(draft, matchPublisher(draft.publishers, book.series));
+    openForm({ book, draft, texts, series, matched: true });
+  },
+};
+
+/** Goes step by step until a screen needs the owner. After an error it can be repeated from the step that failed. */
+async function follow(book, start) {
+  const busy = busyScreen({ photoUrl: book.photoUrl, text: STEP_TEXT[start.step] ?? STEP_TEXT.match, onCancel: () => askForPhoto(book) });
+  const signal = show(busy.element);
+  let current = start;
+  try {
+    while (STEPS[current.step]) {
+      if (STEP_TEXT[current.step]) busy.setText(STEP_TEXT[current.step]);
+      const next = await STEPS[current.step](book, current, signal);
+      if (signal.aborted) return;
+      current = next;
+    }
+  } catch (error) {
+    if (!signal.aborted) showError(book, current, error);
+    return;
+  }
+  SCREENS[current.step](book, current);
+}
+
+function showError(book, failed, error) {
+  if (!(error instanceof ScanError)) console.error(error);
+  const retry = () => follow(book, failed);
+  const isSignedOut = error.code === 401;
+  show(errorScreen({
+    message: error instanceof ScanError ? error.message : 'Nieoczekiwany błąd. Spróbuj ponownie albo odśwież stronę.',
+    ...(isSignedOut && { retryText: 'Zaloguj się' }),
+    onRetry: isSignedOut ? () => signOut(auth) : retry,
+    onRestart: () => askForPhoto(book),
+    onManual: () => fillByHand(book, failed),
+  }));
+  if (isSignedOut) afterLogin = retry;
+}
+
+/** The form without the catalogues. What was read before the failed step is kept. */
+function fillByHand(book, failed = {}) {
+  const draft = failed.draft ?? (failed.isbns ? afterOpenLibrary(failed.isbns, [], failed.barcodeIsbn).draft : newDraft());
+  follow(book, { step: 'form', draft });
+}
+
+// ---- SERIES AND FORM ----
+function chooseSeries({ book, draft, suggested, texts, onCancel }) {
+  show(seriesScreen({
+    title: draft.title, suggested, search: text => searchSeries(book.series, text), onCancel,
+    onPick: series => openForm({ book, draft, texts, series }),
+    onNew: () => openForm({ book, draft, texts, series: null }),
+  }));
+}
+
+/** `series` is null for a new one. `matched`: recognised by its ISBN, so nobody confirmed it yet. */
+function openForm({ book, draft, texts, series, matched = false }) {
+  const known = series?.seriesIsbns ?? [];
+  const form = formScreen({
+    draft, series, matched, texts,
+    rememberIsbns: draft.seriesIsbns.filter(isbn => !known.includes(isbn)),
+    onCancel: startBook,
+    onChangeSeries: current => chooseSeries({
+      book, draft, suggested: suggestSeries(book.series, draft.title),
+      // The ISBN pointed to another series, so it must not be stored in the new one by default.
+      texts: { ...current, remember: matched ? false : current.remember },
+      onCancel: () => openForm({ book, draft, texts: current, series, matched }),
+    }),
+    onSubmit: () => form.setMessage('Zapis jeszcze nie działa.', true),
+  });
+  show(form.element);
 }
 
 // ---- AUTH ----
 onAuthStateChanged(auth, user => {
   $('login').hidden = Boolean(user);
   $('logout').hidden = !user;
-  if (user) show(photoScreen({ side: 'back', live: true }));
-  else $('view').replaceChildren();
+  $('view').hidden = !user; // kept, so a lost session does not lose the photo or the form
+  if (!user) camera?.close();
+  else if (afterLogin) afterLogin();
+  else if (!$('view').hasChildNodes()) startBook();
 });
 $('login').addEventListener('submit', async event => {
   event.preventDefault();
   $('login-error').textContent = '';
-  try { await signInWithEmailAndPassword(auth, $('login-email').value, $('login-pass').value); }
-  catch { $('login-error').textContent = 'Nie udało się zalogować. Sprawdź e-mail, hasło i internet.'; }
+  try {
+    await signInWithEmailAndPassword(auth, $('login-email').value, $('login-pass').value);
+    $('login-pass').value = '';
+  } catch { $('login-error').textContent = 'Nie udało się zalogować. Sprawdź e-mail, hasło i internet.'; }
 });
-$('logout').addEventListener('click', () => signOut(auth));
+$('logout').addEventListener('click', async () => {
+  await signOut(auth);
+  show(document.createElement('div'));
+  $('view').replaceChildren();
+});
 </script>
 </body>
 </html>

@@ -8,3 +8,6 @@ export const firebaseConfig = {
   messagingSenderId: '666967917363',
   appId: '1:666967917363:web:4ff51bf718fa2820b83446',
 };
+
+// Cloudflare Worker: reads covers and asks the National Library (worker/README.md). Only the owner's token is accepted.
+export const WORKER_URL = 'https://moja-biblioteczka-scan.biblioteczka-worker.workers.dev';
