@@ -153,6 +153,7 @@
 
 <script type="module">
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
+import { createDetector, watchBarcode } from "./js/barcode.js";
 import {
   completionFields, describePatch, findExisting, mergeTexts, seriesCompletion, seriesIsbnToAsk, withListed, withNumber, withStoredNumber,
 } from "./js/complete.js";
@@ -191,6 +192,7 @@ const session = {
   offered: new Set(),            // series whose other volumes were already offered
   saved: null, count: 0,         // message about the last volume, how many so far
   live: false,                   // the next volume starts with the live preview
+  codes: new Set(),              // ISBNs of the last volume: its barcode is usually still in front of the camera
 };
 const SERIES_MAX_AGE_MS = 10 * 60_000;
 
@@ -236,7 +238,7 @@ function askForPhoto(book, note = book.note) {
   show(photoScreen({
     side: book.side, note, saved: book.saved, live: hasCamera(),
     onFile: file => { setPhoto(book, file); follow(book, { step: 'shrink', file }); },
-    onLive: () => startLive(book),
+    onLive: () => { session.codes.clear(); startLive(book); },
     onIsbn: text => {
       const isbn = parseIsbn(text);
       if (!isbn) return 'Zły ISBN: potrzebne 13 lub 10 cyfr z poprawną cyfrą kontrolną.';
@@ -256,13 +258,13 @@ function setPhoto(book, blob) {
 
 async function startLive(book) {
   const { signal } = job;
-  let opened;
-  try { opened = await openCamera(); } catch (error) { if (!signal.aborted) askForPhoto(book, error.message); return; }
+  let opened, detector;
+  try { [opened, detector] = await Promise.all([openCamera(), book.side === 'back' ? createDetector() : null]); } catch (error) { if (!signal.aborted) askForPhoto(book, error.message); return; }
   // The owner may have moved on while the browser asked for the permission.
   if (signal.aborted || document.hidden) { opened.stop(); return; }
   let isSnapped = false;
   const screen = liveScreen({
-    side: book.side, video: opened.video, saved: book.saved, onStop: () => { session.live = false; askForPhoto(book); },
+    side: book.side, video: opened.video, saved: book.saved, auto: Boolean(detector), onStop: () => { session.live = false; askForPhoto(book); },
     onSnap: async () => {
       if (isSnapped) return;
       isSnapped = true;
@@ -277,6 +279,18 @@ async function startLive(book) {
   const live = show(screen.element);
   if (book.side === 'back') session.live = true;
   camera = { stop: opened.stop, close: () => askForPhoto(book) };
+  if (!detector) return;
+
+  const isbn = await watchBarcode({
+    detector, video: opened.video, ignored: session.codes, signal: live,
+    onSame: isSame => screen.setHint(isSame ? 'To tom sprzed chwili. Weź następny.' : undefined),
+  });
+  if (!isbn || live.aborted || isSnapped) return;
+  isSnapped = true;
+  navigator.vibrate?.(60);
+  session.codes = new Set([isbn]);
+  setPhoto(book, null);
+  follow(book, { step: 'lookup', isbns: [isbn], barcodeIsbn: isbn });
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) camera?.close(); });
 
@@ -565,6 +579,7 @@ function finish(book, { draft, series, seriesUpdate, seriesIsbns, volumeId }) {
   const current = { ...series, ...seriesUpdate };
   if (!isTrial && session.series) session.series = [...session.series.filter(s => s.id !== series.id), current].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   rememberTitle(session.titles, draft, series.id);
+  if (draft.isbn) session.codes.add(draft.isbn);
   follow(book, { step: 'rest', draft, series: current, seriesIsbns, volumeId });
 }
 

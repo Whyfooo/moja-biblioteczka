@@ -103,8 +103,10 @@ export function liveScreen({ side, video, saved, auto = false, onSnap, onStop })
     h('div', { class: 'frame frame-live', 'data-side': side }, box),
     status,
     actions(button('Wyłącz podgląd', onStop), button('Pstryk', onSnap, 'btn-main')));
-  const setHint = text => { status.textContent = text; };
-  setHint(auto && back ? 'Kod odczyta się sam. Jeśli nie, użyj „Pstryk”.' : '');
+  const usual = auto && back ? 'Kod odczyta się sam. Jeśli nie, użyj „Pstryk”.' : '';
+  // Called for every picture, and a changed text is read aloud, so it changes only when it has to.
+  const setHint = (text = usual) => { if (status.textContent !== text) status.textContent = text; };
+  setHint();
   return { element, setHint };
 }
 
