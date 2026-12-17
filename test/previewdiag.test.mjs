@@ -1,12 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cameraRows, counterText, createCounter, cropArea, detectorText } from '../js/previewdiag.js';
-
-test('cropArea: in the middle, around the target, inside the picture', () => {
-  assert.deepEqual(cropArea(1440, 2560), { x: 202, y: 916, width: 1037, height: 729, target: 648 });
-  assert.deepEqual(cropArea(2560, 1440), { x: 762, y: 356, width: 1037, height: 729, target: 648 });
-  assert.equal(cropArea(480, 640).target, 216);
-});
+import { cameraRows, counterText, createCounter, detectorText, photoText } from '../js/previewdiag.js';
 
 test('createCounter: codes, errors, time and an attempt without an answer', async () => {
   let time = 0;
@@ -40,4 +34,9 @@ test('cameraRows: full answer and a browser that says nothing', () => {
   const empty = Object.fromEntries(cameraRows({ width: 0, height: 0, label: '' }));
   assert.match(empty['Obraz'], /nie ma obrazu/);
   assert.match(empty['Ostrość'], /nie podaje/);
+});
+
+test('photoText', () => {
+  assert.equal(photoText({ isbn: '9788380012080', width: 3000, height: 4000, tries: 3, time: 212.4, error: null }), '3000 × 4000 px · kod: 9788380012080 · wycinki: 3 · 212 ms');
+  assert.match(photoText({ isbn: null, width: 0, height: 0, tries: 0, time: 5, error: new Error('x') }), /nie otworzyło · kodu nie znaleziono.*błąd: Error: x/);
 });

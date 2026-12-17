@@ -30,9 +30,10 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/serieslist.js` | Czyste: rekordy BN z `/series` → jeden wpis na tom (`listVolumes`). |
 | `js/completeview.js`, `js/completesave.js` | Ekrany uzupełniania; odczyty i transakcje uzupełniania z wersjami próbnymi. |
 | `js/barcode.js` | Kody kreskowe z podglądu: `BarcodeDetector` i filtr odczytów. Po 5 błędach z rzędu zgłasza `onBroken` i próbuje dalej, co sekundę. |
+| `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `complete`, `serieslist`, `barcode`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -118,6 +119,7 @@ Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, 
 - `session` to stan między tomami, do odświeżenia strony: lista serii (10 min), pamięć tytułów, listy z BN, licznik, podgląd włączony.
 - Zmiana numeru lub serii w formularzu wraca do kroku `volumes` z tekstami pól (`texts`) i propozycjami, od których zaczęły (`base`). `mergeTexts` zostawia to, co wpisał właściciel.
 - `draft.fromList` mówi, które dane przyszły z listy serii, żeby zmiana numeru je cofnęła (`withNumber`).
+- Zdjęcie tyłu z aparatu: krok `code` szuka kodu w telefonie. Znaleziony idzie prosto do `lookup`, a `book.unread` pamięta zdjęcie. Gdy katalogi nie wskażą tomu (`needsPrintedNumbers`), zdjęcie czyta jednak Mistral.
 - **Błąd zatrzymuje się na swoim kroku** i „Spróbuj ponownie” zaczyna od niego, więc błąd BN nie kosztuje drugiego zapytania do Mistrala.
 - `show()` przerywa wszystko, co robił poprzedni ekran (`AbortController`), i wyłącza kamerę. Po każdym `await` trzeba sprawdzić `signal.aborted`.
 - Po wygaśnięciu sesji ekran jest tylko ukrywany, więc po zalogowaniu zdjęcie i formularz wracają.
@@ -216,6 +218,7 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 
 ## Pułapki
 
+- `BarcodeDetector` w Chrome na Androidzie nie widzi kodu w całym dużym obrazie (0 z 416 prób), i nie zgłasza błędu. Zawsze podawać mu wycinek, w którym kod zajmuje co najmniej ok. 1/3 szerokości (`js/codearea.js`).
 - `createImageBitmap(plik)` w Firefoksie 162 odrzuca JPEG-i zaczynające się od EXIF, czyli typowe zdjęcia z telefonu. Dlatego `js/photo.js` używa `<img>`.
 - Push na `main` od razu zmienia żywą stronę (GitHub Pages, bez builda i bez etapu pośredniego).
 - Pages trzyma pliki w cache 10 minut, więc nowy HTML może trafić na stary moduł z `js/`. Brak eksportu zatrzymuje całą stronę,

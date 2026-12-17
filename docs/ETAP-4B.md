@@ -1,6 +1,6 @@
 # Etap 4b: uzupełnianie tomów z bazy i tom po ISBN-ie serii
 
-**Status (17.12.2026):** wdrożony i przetestowany na telefonie. Otwarte: kod kreskowy z podglądu nie odczytał się ani razu (wyniki niżej).
+**Status (17.12.2026):** wdrożony i przetestowany na telefonie. Kod kreskowy z podglądu nie odczytał się ani razu; przyczyna znaleziona, poprawka w v1.11 czeka na test.
 
 ## Kontekst
 
@@ -158,7 +158,7 @@ Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, 
 
 ## Odczyt kodów z podglądu: diagnostyka i poprawka
 
-**Test na telefonie** (po pushu i 15 minutach), `scan.html?proba=1`:
+**Runda 1, test na telefonie** (po pushu i 15 minutach), `scan.html?proba=1`:
 
 1. „Podgląd na żywo”, kod w ramce przez ok. 10 sekund, „Zatrzymaj”, przewinięcie do panelu i zrzut ekranu.
 2. „Licz od nowa” i to samo z innej odległości: ok. 10, 15 i 25 cm.
@@ -173,6 +173,22 @@ Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, 
 | Zła kamera (szerokokątna) | wybór innej tylnej kamery |
 | Kod znaleziony w całej klatce, ale skan nie rusza | poprawka filtra dwóch zgodnych odczytów |
 | Kodu nie ma nawet na zdjęciu | winny czytnik; ZXing to nowa zależność i osobna decyzja |
+
+**Wyniki (17.12.2026):** czytnik jest, `ean_13` na liście, błędów 0. Obraz 1440 × 2560, ramka 648 px, ostrość `continuous`, zoom 1. Kod `9788380012080` z ok. 10, 15 i 25 cm i pod kątem:
+
+| Obraz | Odczyty w kolejnych próbach |
+|---|---|
+| Cała klatka | 0/92, 0/262, 0/36, 0/26 |
+| Wycinek 1037 × 729 | 87/92, 202/262, 28/36, 24/26, zawsze poprawny kod |
+| Zdjęcie z aparatu 3000 × 4000, w całości | kodu nie znaleziono |
+
+**Runda 2 (v1.11):** podgląd czyta wycinek wokół ramki, a zdjęcie tyłu jest przeszukiwane wycinkami. Znaleziony kod idzie do `/lookup` bez Mistrala. Szczegóły w HANDOFF, „Etap 4b”.
+
+**Test po rundzie 2**, najpierw w `scan.html?proba=1`:
+
+1. Podgląd: 10 różnych tomów z rzędu. Ile odczytało się samo i czy poprzedni tom nie skanuje się drugi raz.
+2. „Zrób zdjęcie” z bliska i całej tylnej okładki. W panelu: kod, liczba wycinków i czas.
+3. Zdjęcie bez kodu, np. przodu: po najwyżej ok. 3 s czyta Mistral, jak dawniej.
 
 ## Kroki i commity
 

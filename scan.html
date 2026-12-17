@@ -161,6 +161,7 @@
 <script type="module">
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
 import { createDetector, watchBarcode } from "./js/barcode.js";
+import { needsPrintedNumbers, readPhotoCode, targetReader, withCode } from "./js/codearea.js";
 import {
   completionFields, describePatch, findExisting, mergeTexts, seriesCompletion, seriesIsbnToAsk, withListed, withNumber, withStoredNumber,
 } from "./js/complete.js";
@@ -185,7 +186,7 @@ const $ = id => document.getElementById(id);
 const isTrial = new URLSearchParams(location.search).get('proba') === '1';
 $('trial').hidden = !isTrial;
 const diag = isTrial ? (await import("./js/previewdiag.js")).createDiagnostics() : null; // why barcodes are not read from the preview
-let isDiagOn = false;          // after the first live preview the panel stays on every screen, so it can be read after a photo too
+let isDiagOn = false;          // after the first preview or photo the panel stays on every screen
 
 const api = createScanApi({ getToken: forceRefresh => auth.currentUser.getIdToken(forceRefresh) });
 
@@ -230,7 +231,8 @@ function show(element) {
 
 // ---- PHOTO ----
 // `book` is the volume being scanned: { side, draft, note, front, series, byIsbn, photoUrl, saved }. `draft` is what is known so far,
-// `front` the answer about its front cover, `series` the owner's series, `byIsbn` stored volumes with the same ISBN.
+// `front` the answer about its front cover, `series` the owner's series, `byIsbn` stored volumes with the same ISBN,
+// `unread` see orReadPhoto.
 function startBook() {
   const book = { side: 'back', draft: newDraft(), front: null, series: null, byIsbn: [], photoUrl: null, saved: session.saved };
   askForPhoto(book);
@@ -248,8 +250,8 @@ function askForPhoto(book, note = book.note) {
   show(photoScreen({
     side: book.side, note, saved: book.saved, live: hasCamera(),
     onFile: file => {
-      if (isDiagOn && book.side === 'back') createDetector().then(detector => diag.checkPhoto(file, detector));
-      setPhoto(book, file); follow(book, { step: 'shrink', file });
+      setPhoto(book, file);
+      follow(book, { step: book.side === 'back' ? 'code' : 'shrink', file });
     },
     onLive: () => { session.codes.clear(); startLive(book); },
     onIsbn: text => {
@@ -267,6 +269,7 @@ function askForPhoto(book, note = book.note) {
 function setPhoto(book, blob) {
   if (book.photoUrl) URL.revokeObjectURL(book.photoUrl);
   book.photoUrl = blob && URL.createObjectURL(blob);
+  book.unread = null;
 }
 
 async function startLive(book) {
@@ -292,7 +295,7 @@ async function startLive(book) {
   if (diag && book.side === 'back') {
     isDiagOn = true;
     detector = diag.watch(opened.video, detector);
-  }
+  } else if (detector) detector = targetReader(detector);
   const live = show(screen.element);
   if (book.side === 'back') session.live = true;
   camera = { stop: opened.stop, close: () => askForPhoto(book) };
@@ -314,28 +317,47 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) camer
 
 // ---- RECOGNITION ----
 const STEP_TEXT = {
-  shrink: 'Przygotowuję zdjęcie…', scan: 'Czytam okładkę…', lookup: 'Szukam w Bibliotece Narodowej…',
+  code: 'Szukam kodu kreskowego…', shrink: 'Przygotowuję zdjęcie…', scan: 'Czytam okładkę…', lookup: 'Szukam w Bibliotece Narodowej…',
   openlibrary: 'Szukam w Open Library…', check: 'Sprawdzam ISBN serii…', match: 'Szukam serii u Ciebie…',
   volumes: 'Szukam tomu w Bibliotece Narodowej…', existing: 'Sprawdzam, czy masz ten tom…', rest: 'Sprawdzam pozostałe tomy serii…',
 };
 
+/** `book.unread` is the step that reads the numbers printed on the photo, when only its barcode was read so far. */
+function orReadPhoto(book, next) {
+  const { unread } = book;
+  if (!unread || !needsPrintedNumbers(next)) return next;
+  book.unread = null;
+  return unread;
+}
+
 // Each step returns the next one. Steps that are not here are screens.
 const STEPS = {
-  shrink: async (book, { file }) => ({ step: 'scan', photo: await shrinkPhoto(file) }),
+  /** The phone reads the barcode itself when it can. Then the photo goes to the model only if the catalogues do not know the code. */
+  async code(book, { file }, signal) {
+    const detector = await createDetector();
+    if (!detector) return { step: 'shrink', file };
+    const report = await readPhotoCode(file, detector, signal);
+    if (diag) { isDiagOn = true; diag.showPhoto(report); }
+    if (!report.isbn) return { step: 'shrink', file };
+    book.unread = { step: 'shrink', file, code: report.isbn };
+    return { step: 'lookup', isbns: [report.isbn], barcodeIsbn: report.isbn };
+  },
 
-  async scan(book, { photo }, signal) {
-    const scan = await api.scan(photo, signal);
+  shrink: async (book, { file, code }) => ({ step: 'scan', photo: await shrinkPhoto(file), code }),
+
+  async scan(book, { photo, code }, signal) {
+    const scan = withCode(await api.scan(photo, signal), code);
     if (book.side === 'back') return afterScan(scan);
     book.front = scan;
     return afterFront(book.draft, scan);
   },
 
   async lookup(book, { isbns, barcodeIsbn }, signal) {
-    return { ...afterLookup(await api.lookup(isbns, barcodeIsbn, signal), barcodeIsbn), barcodeIsbn };
+    return orReadPhoto(book, { ...afterLookup(await api.lookup(isbns, barcodeIsbn, signal), barcodeIsbn), barcodeIsbn });
   },
 
   async openlibrary(book, { isbns, barcodeIsbn }, signal) {
-    return afterOpenLibrary(isbns, await api.openLibrary(isbns, signal), barcodeIsbn);
+    return orReadPhoto(book, afterOpenLibrary(isbns, await api.openLibrary(isbns, signal), barcodeIsbn));
   },
 
   // The front is photographed once. If that did not help either, the form opens with what is known. Only a number that would be enough

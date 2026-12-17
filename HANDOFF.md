@@ -19,7 +19,7 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
 | Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
-| Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). **Otwarte:** kod kreskowy z podglądu nie odczytał się ani razu. Diagnostyka (v1.10.1) gotowa lokalnie, czeka na push i zrzuty z telefonu. Opis w „Etap 4b” |
+| Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). **Otwarte:** kod kreskowy z podglądu nie odczytał się ani razu. Przyczyna znaleziona, poprawka (v1.11) gotowa lokalnie, czeka na push i test na telefonie. Opis w „Etap 4b” |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -305,13 +305,15 @@ i 21 pozostałych tomów (18 z ISBN-em).
 **Prawdziwy zapis:** cała seria Chainsaw Man (przypadkiem poza trybem próbnym). Różnice względem `backup-2026-12-17-0957.json`: 23 dokumenty, czyli seria (`heightMm` 200 z BN) i tomy 1–22
 (`isbn`, `pages`, `sources.pages: "bn"`; bez ISBN-u dla 3, 5 i 11). `spineMm` i inne serie bez zmian, zgodnie z oczekiwaniami.
 
-**Otwarty problem:** automatyczny odczyt kodu z podglądu nie złapał ani jednego kodu, wszystkie skany poszły przez „Zrób zdjęcie”. Przyczyna nieznana.
-Właściciel widział w podglądzie napis „Kod odczyta się sam”, więc Chrome podał czytnik z `ean_13`. Zostają: błędy przy czytaniu, rozdzielczość, ostrość, wybór kamery albo filtr.
+**Odczyt kodów:** w pierwszych testach automat nie złapał z podglądu ani jednego kodu, wszystkie skany poszły przez „Zrób zdjęcie”.
+**Przyczyna:** czytnik w Chrome nie znajduje kodu w dużym obrazie, a w wycinku prawie zawsze. Wyniki diagnostyki w `docs/ETAP-4B.md`.
 
 - **Runda 1 (v1.10.1, zrobiona):** skaner mówi, gdy przeglądarka nie ma czytnika albo czytanie zgłasza błędy; po błędach próbuje dalej (wcześniej kończył po cichu).
   W trybie próbnym pod podglądem jest panel `js/previewdiag.js`: próby w całej klatce i w wycinku wokół ramki, wycinek piksel w piksel, kamera, ostrość, zoom, ostatni błąd i ten sam czytnik na zdjęciu z aparatu.
-  Odczyt z samego wycinka tylko się liczy i nie uruchamia skanu, żeby panel pokazywał zachowanie bez diagnostyki.
-- **Runda 2 (v1.11, czeka na wyniki z telefonu):** jedna poprawka według tabeli w `docs/ETAP-4B.md`.
+- **Runda 2 (v1.11, kod gotowy, czeka na telefon):** podgląd czyta tylko wycinek wokół ramki (`js/codearea.js`). Cała klatka jest już tylko w panelu, co 5. próba, dla porównania.
+  Zdjęcie tyłu z „Zrób zdjęcie” telefon najpierw przeszukuje wycinkami; znaleziony kod idzie prosto do `/lookup`, bez Mistrala.
+- **Decyzje techniczne:** sama zmniejszona kopia zdjęcia odrzucona, bo kod nadal zajmowałby w niej małą część obrazu. Kod ze zdjęcia liczy się po dwóch zgodnych odczytach. Po 3 s zdjęcie idzie do Mistrala.
+  Gdy katalogi nie wskażą tomu po kodzie (pod kodem jest ISBN serii albo tom jest nowością), zdjęcie czyta jednak Mistral, bo numery wydrukowane obok mogą pomóc. „Pstryk” działa jak dotąd, przez Mistrala.
 - **Sprawdzone** tylko na sztucznym czytniku i kamerze w Firefoksie (`tmp/atrapa/s5.mjs`) i testami Node.
 
 **Nie zgłoszono wyniku:** ostrzeżenie przy nowej serii „Tokyo Ghul”, tryb samolotowy, odległość przy ramce.
@@ -332,7 +334,7 @@ Właściciel widział w podglądzie napis „Kod odczyta się sam”, więc Chro
     Wysokość z BN jest w pełnych cm, więc jej błąd przejdzie na grubość. Nie może nadpisać `manual`.
   - **Tomy, które już są w bazie (wymaganie właściciela):** zdjęcie grzbietu musi dać się dodać i podmienić bez usuwania i ponownego dodawania danych:
     przez skan istniejącego tomu (opcja „Uzupełnij ten tom”, połączona z etapem 4b) oraz z poziomu panelu lub popupu tomu.
-- **Czytanie kodów w Firefoksie:** tam nie ma `BarcodeDetector`; ewentualnie ZXing w przypiętej wersji skopiowanej do repo. W Chrome na Androidzie kod jest od etapu 4b, ale na telefonie właściciela jeszcze nie zadziałał.
+- **Czytanie kodów w Firefoksie:** tam nie ma `BarcodeDetector`; ewentualnie ZXing w przypiętej wersji skopiowanej do repo. W Chrome na Androidzie kod jest od etapu 4b, a od v1.11 czyta z wycinka obrazu.
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
 - **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
   a pole „Kolejność” prawie nic nie zmienia (właściciel, 15.12.2026).
@@ -361,7 +363,7 @@ Właściciel widział w podglądzie napis „Kod odczyta się sam”, więc Chro
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Etap 4b: naprawa odczytu kodów z podglądu (najpierw diagnostyka w trybie próbnym), zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+7. Etap 4b: test odczytu kodów na telefonie (v1.11), zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
 
 ## Commity
 
@@ -427,4 +429,5 @@ Właściciel widział w podglądzie napis „Kod odczyta się sam”, więc Chro
 | `841fe7c` | 17.12.2026 | 4b: v1.10, dokumenty |
 | `dfc81f7` | 17.12.2026 | Wyniki testów etapu 4b na telefonie |
 | `4cc5f3c` | 17.12.2026 | 4b: komunikaty o braku i awarii czytnika kodów |
-| (ten commit) | 17.12.2026 | 4b: diagnostyka podglądu w trybie próbnym, v1.10.1 |
+| `1493216` | 17.12.2026 | 4b: diagnostyka podglądu w trybie próbnym, v1.10.1 |
+| (ten commit) | 17.12.2026 | 4b: kody czytane z wycinków podglądu i zdjęcia, v1.11 |
