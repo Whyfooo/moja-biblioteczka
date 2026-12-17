@@ -1,7 +1,7 @@
 # Etap 4: skaner tomów (`scan.html`)
 
-**Status (16.12.2026):** plan zatwierdzony przez właściciela w całości. Deploy Workera przed pushem strony.
-Kroki 1–5 zrobione, wygląd zaakceptowany. Następne: kroki 6–8 (szczegóły w HANDOFF.md).
+**Status (17.12.2026):** plan zatwierdzony przez właściciela w całości, kroki 1–8 zrobione. Czeka na właściciela:
+deploy Workera, **potem** push strony, potem testy na telefonie (niżej). Odstępstwa od planu są w HANDOFF.md.
 
 ## Kontekst
 

@@ -2,7 +2,7 @@
 
 Cloudflare Worker `moja-biblioteczka-scan`, tylko dla zalogowanego właściciela. `/scan` odczytuje zdjęcie okładki modelem
 wizyjnym Mistrala, a `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu.
-Strona go jeszcze nie używa (integracja z panelem to osobny etap).
+Używa go `scan.html` (przez `js/scanapi.js`).
 
 ## API
 

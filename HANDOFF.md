@@ -1,6 +1,6 @@
 # HANDOFF: Moja Biblioteczka
 
-Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
+Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
 
 ## Stan
 
@@ -18,7 +18,7 @@ Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 1b: poprawki po teście (opis niżej), v1.7 | zrobione i wypchnięte przez właściciela (`origin/main` = `5d8402b`) |
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
-| Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **kroki 1–5 zrobione, wygląd zaakceptowany przez właściciela 16.12.2026. Następne: kroki 6–8**, opis w „Etap 4” |
+| Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **kod gotowy (kroki 1–8, v1.9), 17.12.2026. Czeka na właściciela:** deploy Workera, potem push, potem testy na telefonie. Opis w „Etap 4” |
 | **Etap 4b, przed szacowaniem grzbietu:** uzupełnianie ISBN-u i stron w tomach, które już są w bazie | do zrobienia, opis w „Propozycje” |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
@@ -27,7 +27,7 @@ Stan na 16.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (112 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (128 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -251,23 +251,31 @@ Ograniczenia:
 - Wydania zbiorcze (`T. 1-2`) wychodzą jako `unnumbered`, a nietypowy zapis stron (część „Berserka”) daje `null`.
 - Wydawca jest w zapisie BN („Waneko”, „Wydawnictwo Waneko”), bez ujednolicania z bazą.
 
-## Etap 4: skaner tomów (w trakcie)
+## Etap 4: skaner tomów (17.12.2026)
 
-Plan i decyzje: `docs/ETAP-4.md`. Bez pusha i bez deployu, nic nie zapisano w bazie.
+Plan, decyzje i lista testów na telefonie: `docs/ETAP-4.md`. Budowa: ARCHITECTURE, „Skaner”. Bez pusha i bez deployu, w prawdziwej bazie nic nie zapisano.
+Nowe, opcjonalne pole serii `seriesIsbns`. `schemaVersion` zostaje 2, bez migracji, starsza strona to pole ignoruje.
 
-**Zrobione (kroki 1–5):** `relatedIsbns` w Workerze, czysta logika z testami (`js/scanflow.js`, `js/openlibrary.js`, `js/seriesmatch.js`, `js/scandoc.js`),
-`scan.html` z logowaniem i ekranami w `js/scanview.js` (poza planem: ekrany dostają dane i funkcje, więc da się je renderować na zmyślonych danych).
-**Przyciski w `scan.html` jeszcze nic nie robią**, a `?proba=1` pokazuje tylko pasek.
+**Dla właściciela, w tej kolejności:**
+1. Deploy Workera: w `worker/` `npx wrangler deploy` (dochodzi `relatedIsbns`, `workers_dev`, `preview_urls`).
+2. `git push`, odczekać 15 minut (cache Pages: nowe strony potrzebują nowego `js/config.js`).
+3. Testy z `docs/ETAP-4.md`, najpierw `scan.html?proba=1`.
 
-**Następne:**
-- **Krok 6:** `js/photo.js` (zmniejszanie, EXIF, kamera), `js/scanapi.js` (token, błędy, limity czasu), `WORKER_URL` w `js/config.js`, podłączenie ekranów.
-  Gdy po przodzie okładki znów wypada krok `front`, przejść do formularza z danymi ze zdjęcia (`withPhoto`), żeby nie prosić o przód drugi raz.
-  Gdy `unclearIsbns` nie jest puste, zapytać o nie `/lookup` (najwyżej 5 numerów) i użyć `withCheckedIsbns`.
-- **Krok 7:** `js/scansave.js` (transakcja, ID tomu przed pierwszą próbą), tryb próbny.
-- **Krok 8:** link w panelu, v1.9, ARCHITECTURE (nowych modułów i pola `seriesIsbns` jeszcze tam nie ma), HANDOFF. STOP.
-- Potem właściciel: **deploy Workera przed pushem strony**, testy na telefonie według `docs/ETAP-4.md`.
+**Zrobione inaczej lub ponad plan:**
+- Ekrany są w osobnym `js/scanview.js`, a odczyt listy serii w `js/scansave.js` (nie w `js/serverdata.js`, z powodu cache Pages).
+- „Anuluj” przy rozpoznawaniu wraca do zdjęcia, a „Anuluj” w formularzu zaczyna nowy tom bez pytania.
+- „Wyloguj” ukrywa ekran, ale go nie kasuje: po zalogowaniu wraca to samo zdjęcie lub formularz.
+- Gdy zapis trwa ponad 30 s, strona mówi, że nie zna wyniku. Ponowienie jest bezpieczne (to samo ID).
+- Błąd sprawdzania niejasnego ISBN-u serii (`unclearIsbns`) jest pomijany po cichu, bo chodzi tylko o wygodę.
 
-**Narzędzia (lokalne, poza repo):** `node tmp/atrapa/shots.mjs` renderuje wszystkie ekrany do `tmp/skaner/`. Atrapa nie ma jeszcze transakcji, Workera ani Open Library.
+**Sprawdzone:** testy Node; w Firefoksie headless na atrapie wszystkie ścieżki z planu, błędy, kamera (sztuczna), obrót EXIF, rozmiar zdjęcia, zapis, ponowienia,
+tryb próbny, XSS. Z prawdziwym Firebase tylko odczyty (lista serii, `previewScan`), z prawdziwym Open Library jedno zapytanie.
+**Niesprawdzone:** prawdziwa transakcja, Worker i Mistral z tej strony (potrzebny token), Chrome na Androidzie, prawdziwy aparat.
+
+**Ograniczenia:** powtórzony ISBN jest wykrywany tylko w wybranej serii. Nowa seria nie sprawdza, czy taka nazwa już jest.
+Gdy zapis nowej serii dojdzie bez odpowiedzi, a przed ponowieniem wybierzesz inną serię, w bazie zostanie pusta nowa seria (usuń ją w panelu).
+
+**Narzędzia (lokalne, poza repo):** `node tmp/atrapa/s1.mjs` (rozpoznawanie), `s2.mjs` (zapis), `shots.mjs` (podglądy do `tmp/skaner/`). Atrapa udaje Workera, Open Library i transakcje.
 Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`) i nie zamykać cudzych procesów `firefox.exe`: właściciel ma otwartą własną przeglądarkę.
 
 ## Propozycje
@@ -312,7 +320,7 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Etap 4, kroki 6–8 (najbliższe zadanie), potem 4b i szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+7. Etap 4: deploy Workera, push i testy na telefonie (właściciel), potem 4b i szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
 8. Worker: test na żywo „Zerowej Marii” 6 (komendy w `worker/README.md`), deploy przez właściciela (też nowe ustawienia w `wrangler.toml`), sprawdzenie `okladka.jpg` (415).
 
 ## Commity
@@ -362,4 +370,7 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 | `7de8e31` | 16.12.2026 | 4: `js/seriesmatch.js`, `js/scandoc.js` |
 | `8be2808` | 16.12.2026 | 4: `scan.html`, `js/scanview.js` |
 | `9b1d34c` | 16.12.2026 | HANDOFF po krokach 1–5 etapu 4, etap „Obrazy” |
-| (ten commit) | 16.12.2026 | HANDOFF: zdjęcia grzbietów także dla tomów z bazy |
+| `69e4084` | 16.12.2026 | HANDOFF: zdjęcia grzbietów także dla tomów z bazy |
+| `c17c622` | 17.12.2026 | 4: zdjęcia, kamera, zapytania, błędy (`js/photo.js`, `js/scanapi.js`) |
+| `c739325` | 17.12.2026 | 4: zapis transakcją, tryb próbny (`js/scansave.js`) |
+| (ten commit) | 17.12.2026 | 4: link w panelu, v1.9, dokumenty |

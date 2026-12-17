@@ -3,7 +3,7 @@
 ## Projekt
 - **Co to jest:** prywatny katalog mangi i light novel jednej osoby z wizualizacją prawdziwych regałów
   (publiczny podgląd, panel admina, statystyki). Dane w Firestore, strona statyczna.
-- **Stack:** trzy strony HTML (`index.html`, `admin.html`, `stats.html`) z wbudowanym CSS/JS i wspólnymi modułami w `js/`,
+- **Stack:** cztery strony HTML (`index.html`, `admin.html`, `stats.html`, `scan.html`) z wbudowanym CSS/JS i wspólnymi modułami w `js/`,
   bez builda; Firebase JS SDK 10.12.0 (modularne, z `gstatic.com`): Firestore + Auth e-mail/hasło; plan Spark.
   Skrypty narzędziowe w `scripts/` (Node, `firebase` 10.12.0 z npm).
 - **Środowisko:** Windows 11, VS Code, PowerShell (Git Bash dostępny).
@@ -37,7 +37,7 @@
      `node:test`, bez nowych zależności. Resztę sprawdza się ręcznie według listy „do sprawdzenia ręcznie” w raporcie.
   4. **Commity:** commit lokalny po każdym kroku, zgodnie z szablonem. Bez `git push` (patrz wyżej).
   5. **Wydanie:** nie ma instalatora ani builda. „Wydanie” to push właściciela na `main`. Przy zmianach
-     widocznych dla użytkownika podbij wersję w `index.html` (teraz v1.8) i opisz zmianę w HANDOFF.md.
+     widocznych dla użytkownika podbij wersję w `index.html` (teraz v1.9) i opisz zmianę w HANDOFF.md.
   6. **Język:** nowy kod (nazwy i komentarze) po angielsku, teksty interfejsu i dokumenty po polsku. Istniejącego
      kodu nie przepisuj tylko z powodu języka. Komunikaty w `scripts/backup.mjs` mogą zostać po polsku.
   7. **Sieć:** dozwolone są Firebase, Worker właściciela (Cloudflare), Mistral przez Workera i źródła metadanych

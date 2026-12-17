@@ -1,6 +1,6 @@
 # Architektura: Moja Biblioteczka
 
-Stan na 16.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
+Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
 
 ## Struktura plików
 
@@ -9,7 +9,8 @@ Stan na 16.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `index.html` | Publiczne regały (3 regały × 6 półek), wyszukiwarka, filtry, popup tomu, logowanie, tryb admina z drag & drop serii i autozapisem kolejności. |
 | `admin.html` | Panel admina: lista serii i tomów, dodawanie (tomy zbiorczo i pojedynczo), edycja w modalach, usuwanie, przełączanie „przeczytane”. |
 | `stats.html` | Publiczne statystyki: pierścień postępu, podział według typu i języka, postęp serii. |
-| `js/config.js` | `firebaseConfig`. Bez żadnych importów, bo czytają go i strony, i `scripts/backup.mjs` w Node. |
+| `scan.html` | Skaner tomów na telefon: zdjęcie, rozpoznanie, formularz, zapis. Sam steruje krokami, ekrany są w `js/scanview.js`. Opis niżej, „Skaner”. |
+| `js/config.js` | `firebaseConfig` i `WORKER_URL`. Bez żadnych importów, bo czytają go i strony, i `scripts/backup.mjs` w Node. |
 | `js/common.js` | Escapowanie, `safeCoverUrl`, `safeColor`, grubości grzbietu, `docsToArray`. Bez importów, DOM i sieci, żeby dało się testować w Node. |
 | `js/firebase.js` | Inicjalizacja aplikacji i Firestore (`app`, `db`), funkcje Firestore z CDN. |
 | `js/auth.js` | `auth` i funkcje logowania. Osobno, bo `stats.html` nie potrzebuje Auth. |
@@ -18,8 +19,15 @@ Stan na 16.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/deletefield.js` | `deleteField` z CDN, osobno z powodu cache Pages. Do usunięcia w fazie C. |
 | `js/volumes.js` | Numery tomów: parsowanie wpisu zbiorczego i pola pojedynczego (także 6.5), duplikaty, zapis zakresów, odmiana „tom”. |
 | `js/shelves.js` | Kolejność serii: `moveSeries` (przeciąganie), `nextOrder`, `parseOrder`. Bez importów. |
+| `js/scanflow.js` | Skaner, czysta logika: sprawdzanie odpowiedzi, następny krok, `ScanError` i wszystkie komunikaty błędów. |
+| `js/openlibrary.js`, `js/seriesmatch.js` | Czyste: odczyt odpowiedzi Open Library; dopasowanie serii po ISBN i nazwie, wyszukiwanie, zapis wydawcy. |
+| `js/scandoc.js` | Czyste: pola formularza skanera → dokumenty v2 i plan zapisu (`planSave`). |
+| `js/scanview.js` | Ekrany skanera: dane i funkcje na wejściu, element DOM na wyjściu. Tylko `textContent`. |
+| `js/photo.js` | Zmniejszanie zdjęcia przez `<img>` i canvas, kamera. |
+| `js/scanapi.js` | Zapytania do Workera i Open Library: token, limity czasu, błędy. Token i `fetch` są wstrzykiwane, więc działa w Node. |
+| `js/scansave.js` | Firestore skanera: lista serii, transakcja `saveScan`, `previewScan` (tylko odczyt, tryb próbny). |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs` i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -29,7 +37,7 @@ Stan na 16.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |
 | `backups/`, `tmp/`, `AUDIT.md` | Lokalne, w `.gitignore`. |
-| `worker/` | Cloudflare Worker: `POST /scan` (zdjęcie okładki → Mistral → tytuł, tom, wydawca, lista ISBN-ów) i `POST /lookup` (ISBN-y → Biblioteka Narodowa → dane i wybrany ISBN). Osobny `package.json`. Strona jeszcze go nie używa. Opis API w `worker/README.md`. |
+| `worker/` | Cloudflare Worker: `POST /scan` (zdjęcie okładki → Mistral → tytuł, tom, wydawca, lista ISBN-ów) i `POST /lookup` (ISBN-y → Biblioteka Narodowa → dane i wybrany ISBN). Osobny `package.json`. Używa go `scan.html`. Opis API w `worker/README.md`. |
 
 Każda strona HTML zawiera własny CSS, HTML i JS (`<script type="module">`). Wspólny kod
 jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym pliku.
@@ -90,6 +98,27 @@ Niezmienniki Workera:
 
 Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, limit, typ i token sprawdza wspólne `handle()`), test w `worker/test/`.
 
+## Skaner (`scan.html`)
+
+`follow(book, krok)` wykonuje po kolei funkcje ze `STEPS`, każda zwraca następny krok, aż trafi na ekran ze `SCREENS`:
+
+`shrink → scan → lookup → openlibrary → form → match (→ check → match) → edit albo chooseSeries`, a po drodze `pick` (kilka książek)
+i `front → askFront` (zdjęcie przodu). Który krok po czym następuje, decydują czyste funkcje z `js/scanflow.js`.
+
+- `book` to stan jednej książki: co już wiadomo (`draft`), odczyt przodu (`front`), lista serii, ID do zapisu. „Następny tom” tworzy nowy.
+- **Błąd zatrzymuje się na swoim kroku** i „Spróbuj ponownie” zaczyna od niego, więc błąd BN nie kosztuje drugiego zapytania do Mistrala.
+- `show()` przerywa wszystko, co robił poprzedni ekran (`AbortController`), i wyłącza kamerę. Po każdym `await` trzeba sprawdzić `signal.aborted`.
+- Po wygaśnięciu sesji ekran jest tylko ukrywany, więc po zalogowaniu zdjęcie i formularz wracają.
+
+Niezmienniki skanera:
+- Tom i seria zapisują się jedną transakcją, a serię czyta się w jej środku. Wysokości, którą seria już ma, skaner nie zmienia.
+- ID tomu i nowej serii powstają raz na książkę, przed pierwszą próbą zapisu. Ponowienie nadpisuje ten sam dokument, zamiast robić duplikat.
+- Tryb próbny (`?proba=1`) nigdy nie wywołuje `saveScan`.
+- Do `seriesIsbns` trafia tylko numer, który BN uznaje za ISBN serii, i tylko za zgodą właściciela w formularzu.
+- Token idzie tylko do Workera, nigdy do Open Library.
+
+Jak dodać krok: funkcja w `STEPS` (zwraca `{ step, ... }`), napis w `STEP_TEXT`, ewentualny ekran w `SCREENS` i `js/scanview.js`.
+
 ## Bezpieczne renderowanie
 
 Każda wartość z bazy, formularza lub zewnętrznego API jest niezaufana. Zabezpieczenie zależy od miejsca:
@@ -128,6 +157,7 @@ W v1 (kopie sprzed migracji) grubość grzbietu to `width`, nie ma `schemaVersio
 | `order` | number | pozycja w regale po drag & drop; przy dodaniu z pustym polem najwyższa + 1 |
 | `bookcase` | number 0–2 | zapisywany tylko przez drag & drop w `index.html`, nowa seria go nie ma |
 | `spineColor`, `spineTextColor` | hex | |
+| `seriesIsbns` | lista tekstów | opcjonalne: ISBN-y całej serii, 13 cyfr. Zapisuje skaner, po nich rozpoznaje serię. Brak pola = pusta lista |
 
 **`volumes/{autoId}`**
 
@@ -166,11 +196,12 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - Indeks `volumes: seriesId ↑, volNumber ↑` musi istnieć, inaczej zakładka „Tomy” w adminie nie wczyta się.
 - Seria z tomami nie może zostać usunięta. Panel sprawdza to świeżym odczytem przez `js/serverdata.js`, nie listą w pamięci.
 - Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
-- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase.
+- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
 - Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki
 
+- `createImageBitmap(plik)` w Firefoksie 162 odrzuca JPEG-i zaczynające się od EXIF, czyli typowe zdjęcia z telefonu. Dlatego `js/photo.js` używa `<img>`.
 - Push na `main` od razu zmienia żywą stronę (GitHub Pages, bez builda i bez etapu pośredniego).
 - Pages trzyma pliki w cache 10 minut, więc nowy HTML może trafić na stary moduł z `js/`. Brak eksportu zatrzymuje całą stronę,
   dlatego nie usuwać ani nie przemianowywać eksportów, a gdy HTML wymaga nowego, zmienić adres importu (np. `?v=2`).

@@ -1,7 +1,7 @@
 // Guards against old patterns coming back to the pages. Not a replacement for reviewing new innerHTML code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 for (const page of ['index.html', 'admin.html', 'stats.html', 'scan.html']) {
   const html = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
@@ -33,4 +33,12 @@ test('the scanner never builds HTML from text, because its data comes from the m
     const code = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(code, /\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write/, file);
   }
+});
+
+test('every module loads the same Firebase SDK version, otherwise two copies would run side by side', () => {
+  const folder = new URL('../js/', import.meta.url);
+  const versions = readdirSync(folder).flatMap(file =>
+    [...readFileSync(new URL(file, folder), 'utf8').matchAll(/firebasejs\/([\d.]+)\//g)].map(m => m[1]));
+  assert.ok(versions.length > 4);
+  assert.equal(new Set(versions).size, 1);
 });
