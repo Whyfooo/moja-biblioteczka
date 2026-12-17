@@ -119,7 +119,7 @@ Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, 
 - `session` to stan między tomami, do odświeżenia strony: lista serii (10 min), pamięć tytułów, listy z BN, licznik, podgląd włączony.
 - Zmiana numeru lub serii w formularzu wraca do kroku `volumes` z tekstami pól (`texts`) i propozycjami, od których zaczęły (`base`). `mergeTexts` zostawia to, co wpisał właściciel.
 - `draft.fromList` mówi, które dane przyszły z listy serii, żeby zmiana numeru je cofnęła (`withNumber`).
-- Zdjęcie tyłu z aparatu: krok `code` szuka kodu w telefonie. Znaleziony idzie prosto do `lookup`, a `book.unread` pamięta zdjęcie. Gdy katalogi nie wskażą tomu (`needsPrintedNumbers`), zdjęcie czyta jednak Mistral.
+- Zdjęcie tyłu (z aparatu i z „Pstryk”): krok `code` szuka kodu w telefonie. Znaleziony idzie prosto do `lookup`, a `book.unread` pamięta zdjęcie. Gdy katalogi nie wskażą tomu (`needsPrintedNumbers`), zdjęcie czyta jednak Mistral.
 - **Błąd zatrzymuje się na swoim kroku** i „Spróbuj ponownie” zaczyna od niego, więc błąd BN nie kosztuje drugiego zapytania do Mistrala.
 - `show()` przerywa wszystko, co robił poprzedni ekran (`AbortController`), i wyłącza kamerę. Po każdym `await` trzeba sprawdzić `signal.aborted`.
 - Po wygaśnięciu sesji ekran jest tylko ukrywany, więc po zalogowaniu zdjęcie i formularz wracają.

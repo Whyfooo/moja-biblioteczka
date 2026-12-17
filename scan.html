@@ -288,7 +288,7 @@ async function startLive(book) {
         const photo = await opened.snap();
         if (live.aborted) return;
         setPhoto(book, photo);
-        follow(book, { step: 'scan', photo });
+        follow(book, book.side === 'back' ? { step: 'code', photo } : { step: 'scan', photo });
       } catch (error) { if (!live.aborted) askForPhoto(book, error.message); }
     },
   });
@@ -333,13 +333,15 @@ function orReadPhoto(book, next) {
 // Each step returns the next one. Steps that are not here are screens.
 const STEPS = {
   /** The phone reads the barcode itself when it can. Then the photo goes to the model only if the catalogues do not know the code. */
-  async code(book, { file }, signal) {
+  async code(book, { file, photo }, signal) {
+    const read = photo ? { step: 'scan', photo } : { step: 'shrink', file }; // a photo from the preview is already small enough
     const detector = await createDetector();
-    if (!detector) return { step: 'shrink', file };
-    const report = await readPhotoCode(file, detector, signal);
+    if (!detector) return read;
+    const report = await readPhotoCode(photo ?? file, detector, signal);
     if (diag) { isDiagOn = true; diag.showPhoto(report); }
-    if (!report.isbn) return { step: 'shrink', file };
-    book.unread = { step: 'shrink', file, code: report.isbn };
+    if (!report.isbn) return read;
+    session.codes = new Set([report.isbn]); // the preview that opens after saving must not read the same book again
+    book.unread = { ...read, code: report.isbn };
     return { step: 'lookup', isbns: [report.isbn], barcodeIsbn: report.isbn };
   },
 

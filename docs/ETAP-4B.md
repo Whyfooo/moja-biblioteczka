@@ -182,13 +182,14 @@ Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, 
 | Wycinek 1037 × 729 | 87/92, 202/262, 28/36, 24/26, zawsze poprawny kod |
 | Zdjęcie z aparatu 3000 × 4000, w całości | kodu nie znaleziono |
 
-**Runda 2 (v1.11):** podgląd czyta wycinek wokół ramki, a zdjęcie tyłu jest przeszukiwane wycinkami. Znaleziony kod idzie do `/lookup` bez Mistrala. Szczegóły w HANDOFF, „Etap 4b”.
+**Runda 2 (v1.11):** podgląd czyta wycinek wokół ramki, a zdjęcie tyłu (także z „Pstryk”) jest przeszukiwane wycinkami. Znaleziony kod idzie do `/lookup` bez Mistrala. Szczegóły w HANDOFF, „Etap 4b”.
 
 **Test po rundzie 2**, najpierw w `scan.html?proba=1`:
 
 1. Podgląd: 10 różnych tomów z rzędu. Ile odczytało się samo i czy poprzedni tom nie skanuje się drugi raz.
 2. „Zrób zdjęcie” z bliska i całej tylnej okładki. W panelu: kod, liczba wycinków i czas.
-3. Zdjęcie bez kodu, np. przodu: po najwyżej ok. 3 s czyta Mistral, jak dawniej.
+3. „Pstryk” z kodem poza ramką: kod powinien się znaleźć, a po zapisie ten sam tom nie może zeskanować się drugi raz.
+4. Zdjęcie bez kodu, np. przodu: po najwyżej ok. 3 s czyta Mistral, jak dawniej.
 
 ## Kroki i commity
 

@@ -95,7 +95,7 @@ export function createDiagnostics() {
     fill(results, [
       [`Wycinek${area.started && width ? ` ${picture.width} × ${picture.height} px` : ''}`, counterText(area)],
       ['Cała klatka (dla porównania)', counterText(whole)],
-      ['Zdjęcie z aparatu', photo],
+      ['Zdjęcie', photo],
     ]);
   }
   const setPaused = value => { isPaused = value; pause.textContent = value ? 'Licz od nowa' : 'Zatrzymaj'; };
