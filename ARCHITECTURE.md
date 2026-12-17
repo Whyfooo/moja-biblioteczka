@@ -26,8 +26,12 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/photo.js` | Zmniejszanie zdjęcia przez `<img>` i canvas, kamera. |
 | `js/scanapi.js` | Zapytania do Workera i Open Library: token, limity czasu, błędy. Token i `fetch` są wstrzykiwane, więc działa w Node. |
 | `js/scansave.js` | Firestore skanera: lista serii, transakcja `saveScan`, `previewScan` (tylko odczyt, tryb próbny). |
+| `js/complete.js` | Czyste: uzupełnianie tomów z bazy. `findExisting`, co pokazać, co zapisać (`completionPatch`, `rowPatch`), lista całej serii, zmiana numeru tomu. |
+| `js/serieslist.js` | Czyste: rekordy BN z `/series` → jeden wpis na tom (`listVolumes`). |
+| `js/completeview.js`, `js/completesave.js` | Ekrany uzupełniania; odczyty i transakcje uzupełniania z wersjami próbnymi. |
+| `js/barcode.js` | Kody kreskowe z podglądu: `BarcodeDetector` i filtr odczytów. |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `complete`, `serieslist`, `barcode`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -37,7 +41,7 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |
 | `backups/`, `tmp/`, `AUDIT.md` | Lokalne, w `.gitignore`. |
-| `worker/` | Cloudflare Worker: `POST /scan` (zdjęcie okładki → Mistral → tytuł, tom, wydawca, lista ISBN-ów) i `POST /lookup` (ISBN-y → Biblioteka Narodowa → dane i wybrany ISBN). Osobny `package.json`. Używa go `scan.html`. Opis API w `worker/README.md`. |
+| `worker/` | Cloudflare Worker: `POST /scan` (zdjęcie okładki → Mistral → tytuł, tom, wydawca, lista ISBN-ów) i `POST /lookup` (ISBN-y → Biblioteka Narodowa → dane i wybrany ISBN) oraz `POST /series` (ISBN serii → rekordy jej tomów, w porcjach). Osobny `package.json`. Używa go `scan.html`. Opis API w `worker/README.md`. |
 
 Każda strona HTML zawiera własny CSS, HTML i JS (`<script type="module">`). Wspólny kod
 jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym pliku.
@@ -69,6 +73,7 @@ Moduły w `worker/src/`:
 | `isbn.ts` | Suma kontrolna, prefiks 978/979, zamiana ISBN-10 ↔ 13. Odpowiednik `parseIsbn` z `js/inputs.js` (Worker nie importuje z `js/`). |
 | `lookup.ts` | Walidacja treści `/lookup` i złożenie całości: zapytania do BN, potem wybór. |
 | `bn.ts` | Zapytania do BN i odczyt rekordów MARC, czyszczenie tekstów. |
+| `series.ts` | `/series`: walidacja treści i jedna porcja rekordów. |
 | `choose.ts` | Czysta logika: czym jest ISBN (`classify`) i który wybrać (`chooseIsbn`). |
 | `upstream.ts` | `UpstreamError`: błąd usługi zewnętrznej, w komunikacie tylko nazwa usługi i rodzaj błędu. |
 
@@ -79,7 +84,8 @@ i usługa zewnętrzna (502).
 
 **ISBN serii a ISBN tomu.** Rekord każdego tomu w BN zawiera też ISBN serii, więc zapytanie o ISBN serii zwraca wszystkie tomy,
 każdy z numerem. Sam numer tomu w rekordzie niczego nie dowodzi. ISBN tomu to taki, którego rekordy wskazują jeden numer
-tomu i który nie ma w polu 020 dopisku „seria” lub „całość”. Tabela wyników: `worker/README.md`.
+tomu i który nie ma w polu 020 dopisku „seria” lub „całość”. Wyjątek: numer przy kilku tomach, gdy każdy rekord ma też inny numer opisany jako „seria”, to ISBN tomu wpisany w BN
+omyłkowo (`shared`), a nie ISBN serii. Tabela wyników: `worker/README.md`.
 
 **Pola z MARC:** 245 `$n` to numer tomu, a 245 `$a` seria. Gdy 245 nie ma `$n`, numer i seria są w 490 `$v`/`$a`, a 245 `$a` to tytuł tomu
 (Bleach). Zakres w `$n` (`T. 1-2`) daje `null` i nie sięga do 490.
@@ -90,7 +96,8 @@ Niezmienniki Workera:
 - BN nie przelicza ISBN-10 na 13, a książki sprzed 2007 mają w niej stary numer. Dlatego każdy numer 978 jest sprawdzany w obu formach.
 - Błąd jednego zapytania do BN to 502 dla całości, bo brakująca odpowiedź mogłaby wskazać zły ISBN.
 - `chosen` i `barcodeIsbn` to propozycje. Zapis zatwierdza właściciel w panelu.
-- Darmowy plan Cloudflare: 50 zapytań wychodzących na wywołanie, 6 naraz. `/lookup` robi najwyżej 10.
+- Darmowy plan Cloudflare: 50 zapytań wychodzących na wywołanie, 6 naraz. `/lookup` robi najwyżej 10, `/series` 2.
+- Darmowy plan daje też 10 ms procesora na wywołanie. Odczyt rekordów BN to ok. 0,1 ms na sztukę plus rozruch, dlatego `/series` oddaje najwyżej 40 (`PORTION`).
 - Odpowiedzi błędów są ogólne. Szczegóły zostają w kodzie statusu.
 - `OWNER_UID` i `FIREBASE_PROJECT_ID` w `wrangler.toml` muszą się zgadzać z `firestore.rules` i `js/config.js`.
 - Klient nie dostaje surowej odpowiedzi modelu, tylko wynik `parseScanResult` albo oczyszczone pola z BN. Dane z Workera to nadal dane
@@ -102,18 +109,25 @@ Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, 
 
 `follow(book, krok)` wykonuje po kolei funkcje ze `STEPS`, każda zwraca następny krok, aż trafi na ekran ze `SCREENS`:
 
-`shrink → scan → lookup → openlibrary → form → match (→ check → match) → edit albo chooseSeries`, a po drodze `pick` (kilka książek)
-i `front → askFront` (zdjęcie przodu). Który krok po czym następuje, decydują czyste funkcje z `js/scanflow.js`.
+`shrink → scan → lookup → openlibrary → form → match (→ check → match) → volumes → existing → edit albo complete`, a po drodze `pick` (kilka książek),
+`front → askFront` (zdjęcie przodu albo numer) i `chooseSeries` (wraca do `volumes`). Kod z podglądu zaczyna od razu od `lookup`.
+`volumes` pobiera listę serii z BN, `existing` szuka tomu w bazie (także `conflict` i `several`). Po zapisie `rest → offer albo next`. Który krok po czym następuje, decydują czyste funkcje z `js/scanflow.js`.
 
-- `book` to stan jednej książki: co już wiadomo (`draft`), odczyt przodu (`front`), lista serii, ID do zapisu. „Następny tom” tworzy nowy.
+- `book` to stan jednej książki: co już wiadomo (`draft`), odczyt przodu (`front`), lista serii, ID do zapisu. Następny tom tworzy nowy.
+- `session` to stan między tomami, do odświeżenia strony: lista serii (10 min), pamięć tytułów, listy z BN, licznik, podgląd włączony.
+- Zmiana numeru lub serii w formularzu wraca do kroku `volumes` z tekstami pól (`texts`) i propozycjami, od których zaczęły (`base`). `mergeTexts` zostawia to, co wpisał właściciel.
+- `draft.fromList` mówi, które dane przyszły z listy serii, żeby zmiana numeru je cofnęła (`withNumber`).
 - **Błąd zatrzymuje się na swoim kroku** i „Spróbuj ponownie” zaczyna od niego, więc błąd BN nie kosztuje drugiego zapytania do Mistrala.
 - `show()` przerywa wszystko, co robił poprzedni ekran (`AbortController`), i wyłącza kamerę. Po każdym `await` trzeba sprawdzić `signal.aborted`.
 - Po wygaśnięciu sesji ekran jest tylko ukrywany, więc po zalogowaniu zdjęcie i formularz wracają.
 
 Niezmienniki skanera:
+- **Uzupełnianie wypełnia tylko pola puste w chwili zapisu.** Transakcja czyta tom i serię na nowo i liczy zmiany od nowa (`completionPatch`, `rowPatch`). Nigdy nie zapisywać wartości policzonych wcześniej.
+- Lista całej serii nie dodaje tomów i pyta tylko o ISBN zapisany lub zatwierdzony przy tej serii, bo skan mógł wskazać inną.
+- ISBN tomu z listy serii jest używany tylko, gdy BN wpisuje go przy jednym numerze.
 - Tom i seria zapisują się jedną transakcją, a serię czyta się w jej środku. Wysokości, którą seria już ma, skaner nie zmienia.
 - ID tomu i nowej serii powstają raz na książkę, przed pierwszą próbą zapisu. Ponowienie nadpisuje ten sam dokument, zamiast robić duplikat.
-- Tryb próbny (`?proba=1`) nigdy nie wywołuje `saveScan`.
+- Tryb próbny (`?proba=1`) nigdy nie wywołuje `saveScan`, `saveCompletion` ani `saveRows`.
 - Do `seriesIsbns` trafia tylko numer, który BN uznaje za ISBN serii, i tylko za zgodą właściciela w formularzu.
 - Token idzie tylko do Workera, nigdy do Open Library.
 
@@ -196,7 +210,7 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - Indeks `volumes: seriesId ↑, volNumber ↑` musi istnieć, inaczej zakładka „Tomy” w adminie nie wczyta się.
 - Seria z tomami nie może zostać usunięta. Panel sprawdza to świeżym odczytem przez `js/serverdata.js`, nie listą w pamięci.
 - Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
-- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
+- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
 - Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki

@@ -60,13 +60,13 @@
   .frame[data-side="front"] { aspect-ratio: 3 / 4; height: 38vh; align-self: center; }
   .frame::before { content: ''; position: absolute; inset: 1rem; border: 2px dashed var(--gold-dim); border-radius: 4px; pointer-events: none; }
   .frame-hint { max-width: 15rem; padding: 0 2rem; text-align: center; font-size: 0.9rem; color: var(--text-dim); }
-  .frame-live, .frame-live[data-side="front"] { aspect-ratio: auto; height: 66vh; align-self: stretch; background: #000; }
-  .video-box { position: relative; display: grid; aspect-ratio: var(--ratio, 0.75); width: min(100%, 66vh * var(--ratio, 0.75)); }
+  .frame-live, .frame-live[data-side="front"] { aspect-ratio: auto; height: 60vh; align-self: stretch; background: #000; }
+  .video-box { position: relative; display: grid; aspect-ratio: var(--ratio, 0.75); width: min(100%, 60vh * var(--ratio, 0.75)); }
   .video-box video { width: 100%; height: 100%; object-fit: contain; }
   .target { position: absolute; top: 50%; left: 50%; width: var(--target, 45%); aspect-ratio: 37 / 26; transform: translate(-50%, -50%); border: 2px solid var(--gold); border-radius: 4px; box-shadow: 0 0 0 100vmax rgba(0,0,0,0.35); pointer-events: none; }
   .target span { position: absolute; top: calc(100% + 0.4rem); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 0.85rem; color: #fff; text-shadow: 0 1px 3px #000; }
   .video-box { overflow: hidden; }
-  .live-hint { font-size: 0.85rem; color: var(--text-dim); min-height: 1.3rem; }
+  .live-hint { position: absolute; top: 0.6rem; left: 0.6rem; right: 0.6rem; text-align: center; font-size: 0.85rem; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
   .saved { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.15rem 1rem; padding: 0.6rem 0.85rem; background: var(--bg2); border-radius: 4px; font-size: 0.85rem; color: var(--text-dim); overflow-wrap: anywhere; }
   .saved strong { color: var(--ok); font-weight: 500; }
   .frame-live::before { content: none; }

@@ -1,6 +1,6 @@
 # Etap 4b: uzupełnianie tomów z bazy i tom po ISBN-ie serii
 
-**Status (17.12.2026):** plan zatwierdzony przez właściciela, w realizacji.
+**Status (17.12.2026):** kod gotowy (kroki 1–9). Czeka na deploy Workera, push i testy na telefonie (lista niżej).
 
 ## Kontekst
 

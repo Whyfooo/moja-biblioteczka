@@ -19,7 +19,7 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
 | Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
-| **Etap 4b, przed szacowaniem grzbietu:** uzupełnianie ISBN-u i stron w tomach, które już są w bazie, oraz poprawki po testach skanera | do zrobienia, lista w „Propozycje” |
+| Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **kod gotowy 17.12.2026, czeka na właściciela:** deploy Workera, push, testy na telefonie. Opis w „Etap 4b” |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -27,7 +27,7 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (128 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (160 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -38,7 +38,7 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
 - Migracja do v2: `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
   `--apply` użyte raz na produkcji 16.12.2026 (711 zmian). Wynik: „Etap 2” niżej.
-- Worker: w `worker/` `npm install`, `npm test` (62 testy `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
+- Worker: w `worker/` `npm install`, `npm test` (68 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
 ## Worker na produkcji
@@ -277,26 +277,39 @@ Nowe, opcjonalne pole serii `seriesIsbns`. `schemaVersion` zostaje 2, bez migrac
 tryb próbny, XSS. Z prawdziwym Firebase tylko odczyty (lista serii, `previewScan`), z prawdziwym Open Library jedno zapytanie.
 **Bez odnotowanego wyniku:** zapis nowej serii ze skanera na prawdziwej bazie (sprawdzony tylko na atrapie).
 
-**Ograniczenia:** powtórzony ISBN jest wykrywany tylko w wybranej serii. Nowa seria nie sprawdza, czy taka nazwa już jest.
+**Ograniczenia:** (powtórzony ISBN w innej serii i podobną nazwę nowej serii wykrywa etap 4b)
 Gdy zapis nowej serii dojdzie bez odpowiedzi, a przed ponowieniem wybierzesz inną serię, w bazie zostanie pusta nowa seria (usuń ją w panelu).
 
 **Narzędzia (lokalne, poza repo):** `node tmp/atrapa/s1.mjs` (rozpoznawanie), `s2.mjs` (zapis), `shots.mjs` (podglądy do `tmp/skaner/`). Atrapa udaje Workera, Open Library i transakcje.
 Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`) i nie zamykać cudzych procesów `firefox.exe`: właściciel ma otwartą własną przeglądarkę.
 
+## Etap 4b: uzupełnianie tomów z bazy (17.12.2026)
+
+Plan, ekrany, zasady i **lista testów na telefonie**: `docs/ETAP-4B.md`. Budowa: ARCHITECTURE, „Skaner”. Format danych bez zmian, starsza wersja strony czyta wszystko.
+
+- **Zasada:** skaner wypełnia tylko puste pola. Żadna istniejąca wartość się nie zmienia, bez względu na źródło. Pilnuje tego transakcja, która czyta dokumenty na nowo.
+- **`shared` w `/lookup`:** BN wpisuje czasem ISBN jednego tomu przy kilku (Chainsaw Man, Re: Zero, Jujutsu Kaisen). Wcześniej taki numer uchodził za ISBN serii i skaner mógł go przy niej zapamiętać.
+- **`/series` w porcjach po 40 rekordów** (decyzja właściciela): odczyt 81 rekordów zajmował ok. 8 ms, a darmowy plan daje 10 ms procesora na zapytanie.
+  Listę tomów składa `js/serieslist.js`. Brak jednej porcji to błąd całości, bo mogłaby ukryć, że ISBN jest wspólny.
+- **Cała seria naraz** (decyzja właściciela): po zapisie tomu skaner proponuje pozostałe tomy tej serii, raz na sesję. Pyta tylko o ISBN serii zapisany lub zatwierdzony przy tej serii.
+- **Kod kreskowy z podglądu** przez `BarcodeDetector` (decyzja właściciela), bez Mistrala. Liczą się dwa zgodne odczyty, a kod poprzedniego tomu jest pomijany, dopóki nie zniknie z obrazu.
+- **Numer tomu ważniejszy od zgadywanego:** gdy ISBN jest już w bazie, a numer pochodzi ze zdjęcia albo z tytułu w Open Library, wygrywa numer z bazy. Pewny numer (BN, wpisany) przy niezgodności daje ekran „Coś się nie zgadza”.
+- **Skaner nie doda drugiego egzemplarza** tego samego tomu. W panelu nadal można.
+- **Lista serii jest pamiętana do 10 minut** w sesji. Zapis i tak czyta serię na nowo.
+
+**Sprawdzone:** testy Node; w Firefoksie headless na atrapie (`s1`–`s4.mjs`) wszystkie ścieżki, zerwany zapis, zmiana w panelu w trakcie, 10 tomów z rzędu ze sztucznym czytnikiem, tryb próbny, XSS.
+`/series` w `wrangler dev` z podstawionym logowaniem na żywej BN. Na prawdziwej bazie **tylko odczyt**: plan dla Chainsaw Man 22 (ISBN `9788383894959`, 192 strony, seria 200 mm)
+i 21 pozostałych tomów (18 z ISBN-em).
+**Niesprawdzone:** `BarcodeDetector`, ramka i odległość na telefonie; limit procesora na Cloudflare; prawdziwy zapis uzupełnienia.
+
+**Ograniczenia:** BN nie ma tomu 23 Chainsaw Mana. Seria z dwoma ISBN-ami serii pyta BN tylko o jeden. Wysokość serii pochodzi z pierwszego uzupełnionego tomu.
+
+**Narzędzia (lokalne):** `s3.mjs` (uzupełnianie), `s4.mjs` (kody kreskowe), `shots4b.mjs` (podglądy), `real4.mjs` z `REAL=1` (odczyt prawdziwej bazy, potrzebuje `tmp/csm-list.json`).
+
 ## Propozycje
 
-- **Etap 4b, przed szacowaniem grzbietu (decyzja właściciela, 16.12.2026):** skan tomu, który już jest w bazie, uzupełnia ISBN i liczbę stron.
-  Da to pary (zmierzona grubość, liczba stron) do kalibracji mm/stronę dla każdego wydawcy. Uzupełnia tylko puste pola, nigdy nie nadpisuje `manual`.
-  W skanerze jako opcja „Uzupełnij ten tom”, z której skorzysta też etap „Obrazy” (zdjęcie grzbietu).
-  Propozycje właściciela po testach skanera (17.12.2026), **jeszcze bez specyfikacji i bez kodu**:
-  1. **ISBN serii + numer tomu → rekord tomu z BN.** Gdy z tyłu jest tylko ISBN serii, a numer tomu przychodzi z przodu albo z ręki,
-     zapytać BN o rekordy serii i wybrać ten z tym numerem. Wypełnia ISBN tomu, strony i wysokość.
-     Przypadek testowy: „Chainsaw Man” 22, ISBN serii `9788380969223`.
-     Potrzebna zmiana w Workerze: BN nie ma CORS, a `/lookup` dla ISBN-u serii nie zwraca listy tomów. Nie pomoże tam, gdzie BN nie zna ISBN-u serii (Studio JG).
-  2. **„Uzupełnij ten tom”** dla tomów z bazy (opis wyżej), w tym uzupełnienie „Chainsaw Man” 22.
-  3. **Podgląd na żywo:** ramka „tu ustaw kod kreskowy” jako podpowiedź odległości.
-  4. **Nowa seria:** sprawdzanie, czy seria o podobnej nazwie już istnieje.
-  5. **Do obserwacji:** „Anuluj” w formularzu bez pytania. Na razie bez zmian.
+- **Szacowanie grzbietu (po zebraniu stron w etapie 4b):** pary (zmierzona grubość, liczba stron) dają mm na stronę, osobno dla wydawcy.
+- **Do obserwacji:** „Anuluj” w formularzu skanera bez pytania. Na razie bez zmian.
 - **Etap „Obrazy” (właściciel, 16.12.2026):** okładki i grzbiety razem, ze wspólnym zapisem przez commit wykonywany przez Workera, z podglądem i potwierdzeniem.
   - **Okładki:** angielskie z Open Library po angielskim tytule serii i numerze tomu, zapis do `covers/`.
   - **Grzbiet:** po rozpoznaniu tomu w skanerze opcjonalne zdjęcie, ręczne dopasowanie czterech rogów, wyprostowanie perspektywy (transformacja rzutowa, bez zależności),
@@ -305,7 +318,7 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
     Wysokość z BN jest w pełnych cm, więc jej błąd przejdzie na grubość. Nie może nadpisać `manual`.
   - **Tomy, które już są w bazie (wymaganie właściciela):** zdjęcie grzbietu musi dać się dodać i podmienić bez usuwania i ponownego dodawania danych:
     przez skan istniejącego tomu (opcja „Uzupełnij ten tom”, połączona z etapem 4b) oraz z poziomu panelu lub popupu tomu.
-- **Automatyczne pstrykanie** po wykryciu kodu kreskowego: `BarcodeDetector` na Chrome/Androidzie, na Firefoksie ewentualnie ZXing w przypiętej wersji skopiowanej do repo.
+- **Czytanie kodów w Firefoksie:** tam nie ma `BarcodeDetector`; ewentualnie ZXing w przypiętej wersji skopiowanej do repo. W Chrome na Androidzie jest od etapu 4b.
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
 - **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
   a pole „Kolejność” prawie nic nie zmienia (właściciel, 15.12.2026).
@@ -334,7 +347,7 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Etap 4b (najpierw specyfikacja), potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+7. Etap 4b: deploy, push, testy na telefonie i zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
 
 ## Commity
 
@@ -388,4 +401,13 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 | `c739325` | 17.12.2026 | 4: zapis transakcją, tryb próbny (`js/scansave.js`) |
 | `3302365` | 17.12.2026 | 4: link w panelu, v1.9, dokumenty |
 | `6a85733` | 17.12.2026 | Wyniki testów etapu 4 na telefonie, propozycje do etapu 4b |
-| (ten commit) | 17.12.2026 | Sprostowania po testach etapu 4 |
+| `b3fb808` | 17.12.2026 | Sprostowania po testach etapu 4 |
+| `d2a0158` | 17.12.2026 | 4b: plan (`docs/ETAP-4B.md`) |
+| `6b8349d` | 17.12.2026 | 4b: `shared` w `/lookup` |
+| `5be80d2` | 17.12.2026 | 4b: endpoint `/series` |
+| `b2e6c30` | 17.12.2026 | 4b: `js/complete.js`, pamięć tytułów |
+| `a1b89b7` | 17.12.2026 | 4b: ekrany (`js/completeview.js`) |
+| `571bc3f` | 17.12.2026 | 4b: `/series` w porcjach, `js/serieslist.js` |
+| `d0425a9` | 17.12.2026 | 4b: podpięcie kroków, zapis (`js/completesave.js`) |
+| `4291851` | 17.12.2026 | 4b: kody kreskowe (`js/barcode.js`) |
+| (ten commit) | 17.12.2026 | 4b: v1.10, dokumenty |
