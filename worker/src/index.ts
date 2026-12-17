@@ -4,6 +4,7 @@ import type { Env } from "./env.ts";
 import { MAX_IMAGE_BYTES, matchesSignature, parseImageType, readLimited, toBase64 } from "./image.ts";
 import { lookup, MAX_LOOKUP_BYTES, parseLookupRequest } from "./lookup.ts";
 import { scanCover } from "./mistral.ts";
+import { parseSeriesRequest, series } from "./series.ts";
 import { UpstreamError } from "./upstream.ts";
 
 interface Deps {
@@ -56,26 +57,30 @@ const scan: Endpoint = {
   },
 };
 
-const isbnLookup: Endpoint = {
-  maxBytes: MAX_LOOKUP_BYTES,
-  tooLarge: "request too large",
-  wrongType: "unsupported media type (application/json)",
-  acceptsType: (contentType) => (contentType ?? "").split(";")[0].trim().toLowerCase() === "application/json",
-  async run(bytes, _request, _env, fetchImpl) {
-    const input = parseLookupRequest(bytes);
-    if (!input) return fail(400, "expected 1-5 valid ISBNs");
-    try {
-      return { status: 200, body: await lookup(input, fetchImpl) };
-    } catch (err) {
-      console.error(err instanceof UpstreamError ? err.message : "lookup: unexpected error");
-      return fail(502, "catalogue unavailable");
-    }
-  },
-};
+/** An endpoint that takes a small JSON body and asks BN. `parse` returns null for a bad body. */
+function catalogue<T>(name: string, expected: string, parse: (bytes: Uint8Array) => T | null, ask: (input: T, fetchImpl?: typeof fetch) => Promise<unknown>): Endpoint {
+  return {
+    maxBytes: MAX_LOOKUP_BYTES,
+    tooLarge: "request too large",
+    wrongType: "unsupported media type (application/json)",
+    acceptsType: (contentType) => (contentType ?? "").split(";")[0].trim().toLowerCase() === "application/json",
+    async run(bytes, _request, _env, fetchImpl) {
+      const input = parse(bytes);
+      if (input === null) return fail(400, expected);
+      try {
+        return { status: 200, body: await ask(input, fetchImpl) };
+      } catch (err) {
+        console.error(err instanceof UpstreamError ? err.message : `${name}: unexpected error`);
+        return fail(502, "catalogue unavailable");
+      }
+    },
+  };
+}
 
 const ENDPOINTS = new Map<string, Endpoint>([
   ["/scan", scan],
-  ["/lookup", isbnLookup],
+  ["/lookup", catalogue("lookup", "expected 1-5 valid ISBNs", parseLookupRequest, lookup)],
+  ["/series", catalogue("series", "expected a valid ISBN", parseSeriesRequest, series)],
 ]);
 
 export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {

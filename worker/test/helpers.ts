@@ -12,6 +12,8 @@ export function fakeBn(calls: string[] = [], data = bnFixtures): typeof fetch {
     if (url.origin !== "https://data.bn.org.pl") throw new Error("unexpected host");
     const number = url.searchParams.get("isbnIssn") ?? "";
     calls.push(number);
-    return Response.json({ nextPage: "", bibs: data[number] ?? [] });
+    const since = Number(url.searchParams.get("sinceId") ?? 0);
+    const bibs = (data[number] ?? []).filter((b) => Number((b as { id: number }).id) >= since);
+    return Response.json({ nextPage: "https://evil.example/", bibs: bibs.slice(0, Number(url.searchParams.get("limit"))) });
   }) as unknown as typeof fetch;
 }

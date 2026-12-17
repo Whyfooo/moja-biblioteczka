@@ -6,6 +6,9 @@ const BN_URL = "https://data.bn.org.pl/api/institutions/bibs.json";
 const TIMEOUT_MS = 10_000;
 /** Enough to tell a series ISBN (many records) from a volume ISBN. */
 const MAX_RECORDS = 20;
+/** The whole series: the largest page BN allows, and at most this many pages. */
+const PAGE_SIZE = 100;
+const MAX_PAGES = 3;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 200;
 
@@ -144,10 +147,11 @@ export function parseRecord(raw: unknown): BnRecord | null {
   };
 }
 
-async function query(number: string, fetchImpl: typeof fetch): Promise<BnRecord[]> {
+/** One page of raw answers. `sinceId` is the first record ID to return; BN sorts by ID. */
+async function query(number: string, fetchImpl: typeof fetch, limit = MAX_RECORDS, sinceId?: string): Promise<unknown[]> {
   let text: string;
   try {
-    const response = await fetchImpl(`${BN_URL}?isbnIssn=${number}&limit=${MAX_RECORDS}`, {
+    const response = await fetchImpl(`${BN_URL}?isbnIssn=${number}&limit=${limit}${sinceId ? `&sinceId=${sinceId}` : ""}`, {
       headers: { Accept: "application/json" },
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -167,16 +171,48 @@ async function query(number: string, fetchImpl: typeof fetch): Promise<BnRecord[
     throw new UpstreamError("bn: invalid JSON");
   }
   if (!Array.isArray(bibs)) throw new UpstreamError("bn: unexpected response");
-  return bibs.map(parseRecord).filter((r) => r !== null);
+  return bibs;
 }
 
-/**
- * Records that really contain the given ISBN-13, possibly none. BN does not convert between ISBN-10 and
- * ISBN-13, and books from before 2007 are catalogued under the old number, so both forms are asked for.
- */
-export async function fetchRecords(isbn: string, fetchImpl: typeof fetch = fetch): Promise<BnRecord[]> {
+/** Where the next page starts. Built here from the last ID, so the address in the answer is never followed. */
+function nextId(bibs: unknown[]): string {
+  const id = (bibs.at(-1) as { id?: unknown } | null)?.id;
+  if (!/^\d{1,18}$/.test(String(id))) throw new UpstreamError("bn: unexpected record id");
+  return String(BigInt(String(id)) + 1n);
+}
+
+async function queryAll(number: string, fetchImpl: typeof fetch): Promise<{ bibs: unknown[]; truncated: boolean }> {
+  const bibs: unknown[] = [];
+  let sinceId: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const answer = await query(number, fetchImpl, PAGE_SIZE, sinceId);
+    bibs.push(...answer);
+    if (answer.length < PAGE_SIZE) return { bibs, truncated: false };
+    sinceId = nextId(answer);
+  }
+  return { bibs, truncated: true };
+}
+
+/** BN does not convert between ISBN-10 and ISBN-13, and books from before 2007 are catalogued under the old number. */
+function bothForms(isbn: string): string[] {
   const old = isbn10From13(isbn);
-  const answers = await Promise.all([isbn, ...(old ? [old] : [])].map((n) => query(n, fetchImpl)));
-  const byId = new Map(answers.flat().map((r) => [r.id, r]));
-  return [...byId.values()].filter((r) => r.isbns.some((i) => i.isbn === isbn));
+  return old ? [isbn, old] : [isbn];
+}
+
+/** Parsed records without repetitions that really contain the given ISBN-13. */
+function ownRecords(isbn: string, bibs: unknown[]): BnRecord[] {
+  const records = bibs.map(parseRecord).filter((r) => r !== null);
+  return [...new Map(records.map((r) => [r.id, r])).values()].filter((r) => r.isbns.some((i) => i.isbn === isbn));
+}
+
+/** The first records with the given ISBN-13, possibly none. Enough to tell what the number stands for. */
+export async function fetchRecords(isbn: string, fetchImpl: typeof fetch = fetch): Promise<BnRecord[]> {
+  const answers = await Promise.all(bothForms(isbn).map((n) => query(n, fetchImpl)));
+  return ownRecords(isbn, answers.flat());
+}
+
+/** All records with the given ISBN-13. `truncated`: there are more than MAX_PAGES pages. */
+export async function fetchAllRecords(isbn: string, fetchImpl: typeof fetch = fetch): Promise<{ records: BnRecord[]; truncated: boolean }> {
+  const answers = await Promise.all(bothForms(isbn).map((n) => queryAll(n, fetchImpl)));
+  return { records: ownRecords(isbn, answers.flatMap((a) => a.bibs)), truncated: answers.some((a) => a.truncated) };
 }

@@ -1,7 +1,7 @@
 # Worker: skaner okładek (Mistral) i dane z Biblioteki Narodowej
 
 Cloudflare Worker `moja-biblioteczka-scan`, tylko dla zalogowanego właściciela. `/scan` odczytuje zdjęcie okładki modelem
-wizyjnym Mistrala, a `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu.
+wizyjnym Mistrala, `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu, a `/series` zwraca tomy całej serii.
 Używa go `scan.html` (przez `js/scanapi.js`).
 
 ## API
@@ -10,7 +10,7 @@ Wspólne: nagłówek `Authorization: Bearer <Firebase ID token właściciela>`, 
 
 | Kod | Kiedy |
 |---|---|
-| 400 | `/lookup`: zły JSON, 0 lub więcej niż 5 numerów, numer ze złą sumą kontrolną |
+| 400 | `/lookup`, `/series`: zły JSON, zła liczba numerów (`/lookup`: 1–5), numer ze złą sumą kontrolną |
 | 401 / 403 | brak lub zły token / token innego użytkownika albo origin spoza listy |
 | 404 / 405 | inna ścieżka / metoda |
 | 413 / 415 | za duża treść / zły typ (w `/scan` także bajty niezgodne z typem) |
@@ -74,6 +74,21 @@ const res = await fetch(WORKER_URL + "/scan", {
 | `different-books` | `null` | ISBN-y różnych książek, panel musi zapytać |
 | `series-only` | `null` | tylko ISBN serii albo `shared`, ewentualnie obok numerów nieznanych BN (np. świeża premiera) |
 | `not-found` | `null` | BN nie zna żadnego numeru |
+
+`POST /series`
+
+- Nagłówek `Content-Type: application/json`, treść do 1 KB: `{ "isbn": "9788380969223" }` (ISBN całej serii).
+- Odpowiedź 200:
+
+```json
+{ "kind": "series", "series": "Chainsaw man", "publisher": "Waneko", "truncated": false,
+  "volumes": [{ "volume": 22, "isbn": "9788383894959", "volumeTitle": null, "year": 2026, "pages": 192, "otherPages": [], "heightMm": 200 }] }
+```
+
+- `kind` jak w `/lookup`. Gdy to nie `series`, lista `volumes` jest pusta.
+- Jeden wpis na numer tomu, dane z najnowszego rekordu. `otherPages`: inne liczby stron z pozostałych rekordów tego tomu.
+- `isbn` to `null`, gdy BN nie podaje go jednoznacznie, np. ten sam numer jest wpisany przy kilku tomach.
+- `truncated: true`: rekordów jest więcej niż 300 i części tomów może brakować.
 
 ## Konfiguracja
 
