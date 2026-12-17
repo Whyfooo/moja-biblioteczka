@@ -149,12 +149,14 @@ Właściciel, telefon z Androidem, Chrome, po deployu Workera i pushu. Wszystko 
 | tryb samolotowy | próbny | czytelny błąd |
 | „Chainsaw Man” 22 | **zapis** | z tyłu tylko ISBN serii (ISBN tomu nieczytelny w grafice kodu), numer z przodu. ISBN serii zapamiętany, tom bez ISBN-u, stron i wysokości |
 | „Zew Nocy” 19 (Studio JG) | **zapis** | pełne dane z BN |
-| „Chainsaw Man” 23 | rozpoznanie serii | seria wybrana automatycznie po ISBN-ie zapamiętanym przy tomie 22 |
+| „Chainsaw Man” 23 | **zapis** | seria wybrana automatycznie po ISBN-ie zapamiętanym przy tomie 22 |
+| „Zerowa Maria” 6, trzy numery (16.12.2026) | Worker na produkcji | `isbnsRead: 3`, `chosen: 9788365229939` |
 
-- Oba zapisane tomy stoją poprawnie na regale.
+- „Chainsaw Man” 22 i „Zew Nocy” 19 stoją poprawnie na regale.
 - Zdjęcie aparatem czyta trudne kody znacznie lepiej niż podgląd na żywo.
 - Ze zdjęć robionych za daleko nie da się odczytać cyfr.
-- **Bez odnotowanego wyniku** z planu testów: nowa seria (punkt 7) i zdjęcie poziome.
+- Zdjęcia poziome działają (część skanów z 17.12.2026 była pozioma).
+- **Bez odnotowanego wyniku** z planu testów: nowa seria (punkt 7).
 
 ## Kroki i commity
 

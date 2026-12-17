@@ -48,8 +48,8 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 - Testy na żywo 14.12.2026 (właściciel), oba z odpowiedzią 200:
   - przód okładki → tytuł i tom (ERASED, 1),
   - tył okładki → ISBN 9788380012080, zgodny z egzemplarzem.
-- Plik `okladka.jpg` dawał 415. Najpewniej w środku nie był JPEG-iem (Worker porównuje sygnaturę bajtów z `Content-Type`),
-  więc to raczej nie błąd Workera. **Do sprawdzenia.**
+- Plik `okladka.jpg` dawał 415, bo nie był JPEG-iem (Worker porównuje sygnaturę bajtów z `Content-Type`). To nie błąd Workera. **Zamknięte.**
+- „Zerowa Maria” 6 (trzy numery na okładce) sprawdzona na produkcji 16.12.2026: `isbnsRead: 3`, `chosen: 9788365229939`. **Zamknięte.**
 - `workers_dev = true` i `preview_urls = false` są w `wrangler.toml` od 15.12.2026, więc objął je deploy z 17.12.2026.
 
 ## Zależności
@@ -261,7 +261,8 @@ Nowe, opcjonalne pole serii `seriesIsbns`. `schemaVersion` zostaje 2, bez migrac
 - **Prawdziwe zapisy:** „Chainsaw Man” 22 i „Zew Nocy” 19, oba stoją poprawnie na regale.
   Kopie sprzed i po (`backup-2026-12-17-0915.json`, `-0927.json`) różnią się tylko tymi dwoma tomami i uzupełnieniem ich serii:
   `seriesIsbns` w „Chainsaw Man”, wysokość 190 mm z BN w „Zew Nocy”.
-- **Automatyczne rozpoznanie serii** po zapamiętanym ISBN-ie: „Chainsaw Man” 23, po numerze zapisanym przy tomie 22.
+- **„Chainsaw Man” 23 dodany skanerem**, seria rozpoznana automatycznie po ISBN-ie zapamiętanym przy tomie 22.
+- **Zdjęcia poziome działają:** część skanów z 17.12.2026 była pozioma.
 - **Zdjęcie aparatem czyta trudne kody znacznie lepiej niż podgląd na żywo.** Ze zdjęć robionych za daleko nie da się odczytać cyfr.
 - **„Chainsaw Man” 22 jest w bazie bez ISBN-u, stron i wysokości:** z tyłu czytelny był tylko ISBN serii. Do uzupełnienia w etapie 4b.
 
@@ -274,7 +275,7 @@ Nowe, opcjonalne pole serii `seriesIsbns`. `schemaVersion` zostaje 2, bez migrac
 
 **Sprawdzone przed wdrożeniem:** testy Node; w Firefoksie headless na atrapie wszystkie ścieżki z planu, błędy, kamera (sztuczna), obrót EXIF, rozmiar zdjęcia, zapis, ponowienia,
 tryb próbny, XSS. Z prawdziwym Firebase tylko odczyty (lista serii, `previewScan`), z prawdziwym Open Library jedno zapytanie.
-**Bez odnotowanego wyniku:** zapis nowej serii ze skanera na prawdziwej bazie i zdjęcie poziome z telefonu (oba sprawdzone tylko na atrapie).
+**Bez odnotowanego wyniku:** zapis nowej serii ze skanera na prawdziwej bazie (sprawdzony tylko na atrapie).
 
 **Ograniczenia:** powtórzony ISBN jest wykrywany tylko w wybranej serii. Nowa seria nie sprawdza, czy taka nazwa już jest.
 Gdy zapis nowej serii dojdzie bez odpowiedzi, a przed ponowieniem wybierzesz inną serię, w bazie zostanie pusta nowa seria (usuń ją w panelu).
@@ -334,7 +335,6 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
 7. Etap 4b (najpierw specyfikacja), potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
-8. Worker: test na żywo „Zerowej Marii” 6, czyli trzech numerów na okładce (na telefonie sprawdzono tom 4), i sprawdzenie `okladka.jpg` (415).
 
 ## Commity
 
@@ -387,4 +387,5 @@ Jeśli Firefox nie wystartuje („no bidi”), użyć innego portu (`BIDI_PORT`)
 | `c17c622` | 17.12.2026 | 4: zdjęcia, kamera, zapytania, błędy (`js/photo.js`, `js/scanapi.js`) |
 | `c739325` | 17.12.2026 | 4: zapis transakcją, tryb próbny (`js/scansave.js`) |
 | `3302365` | 17.12.2026 | 4: link w panelu, v1.9, dokumenty |
-| (ten commit) | 17.12.2026 | Wyniki testów etapu 4 na telefonie, propozycje do etapu 4b |
+| `6a85733` | 17.12.2026 | Wyniki testów etapu 4 na telefonie, propozycje do etapu 4b |
+| (ten commit) | 17.12.2026 | Sprostowania po testach etapu 4 |
