@@ -61,6 +61,19 @@ test("series only, also next to an unknown number; nothing known at all", () => 
   assert.deepEqual(pick({ [A]: [], [B]: [] }, B), [null, "not-found"]);
 });
 
+test("a volume ISBN that BN lists in several volumes is shared, not a series ISBN", () => {
+  const S = "9788380969223";
+  const record = (volume: number, marked = true) => rec([], { volume, isbns: [{ isbn: A, series: false }, { isbn: S, series: marked }] });
+  const records = [record(3), record(4), record(5, false)];
+  assert.equal(classify(A, records), "shared");
+  assert.equal(classify(S, records), "series");
+  const alone = chooseIsbn([{ isbn: A, records }], A);
+  assert.deepEqual([alone.chosen, alone.reason], [null, "series-only"]);
+  assert.deepEqual(alone.results[0], { isbn: A, kind: "shared", record: { series: "S", publisher: "P", relatedIsbns: [{ isbn: S, series: true }] } });
+  // Without a marked number in every record nothing proves the mistake.
+  assert.equal(classify(A, [...records, rec([A], { volume: 6 })]), "series");
+});
+
 test("unnumbered records with different titles share a series ISBN", () => {
   assert.equal(classify(A, [rec([A], { series: "X" }), rec([A], { series: "Y" })]), "series");
 });

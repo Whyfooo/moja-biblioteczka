@@ -58,7 +58,8 @@ const res = await fetch(WORKER_URL + "/scan", {
         "relatedIsbns": [{ "isbn": "9788365229878", "series": true }] } } ] }
 ```
 
-- `kind`: `volume` (tom z numerem), `series` (ISBN całej serii), `unnumbered` (rekord bez numeru tomu), `none` (nie ma w BN, `record` to `null`).
+- `kind`: `volume` (tom z numerem), `series` (ISBN całej serii), `unnumbered` (rekord bez numeru tomu),
+  `shared` (ISBN jednego tomu, który BN przez pomyłkę wpisuje też przy innych; `record` ma `series`, `publisher` i `relatedIsbns`), `none` (nie ma w BN, `record` to `null`).
 - `heightMm` pochodzi z pełnych centymetrów, więc to przybliżenie (`heightSource: "bn"`). Każde pole rekordu poza `heightSource` może być `null`, gdy BN go nie ma albo zapis jest nietypowy.
 - `relatedIsbns` (rekordy `volume` i `unnumbered`): pozostałe ISBN-y z rekordów tego tomu, najwyżej 10, zwykle ISBN serii. `series: true` znaczy, że BN
   opisuje numer jako „seria” lub „całość”. Przy `false` nie wiadomo, czym jest: trzeba o niego zapytać `/lookup` i sprawdzić, czy `kind` to `series`.
@@ -71,7 +72,7 @@ const res = await fetch(WORKER_URL + "/scan", {
 | `barcode` | jest | kilka ISBN-ów tego samego rekordu, rozstrzygnął kod kreskowy |
 | `same-record` | `null` | jak wyżej, ale bez wskazówki |
 | `different-books` | `null` | ISBN-y różnych książek, panel musi zapytać |
-| `series-only` | `null` | tylko ISBN serii, ewentualnie obok numerów nieznanych BN (np. świeża premiera) |
+| `series-only` | `null` | tylko ISBN serii albo `shared`, ewentualnie obok numerów nieznanych BN (np. świeża premiera) |
 | `not-found` | `null` | BN nie zna żadnego numeru |
 
 ## Konfiguracja
