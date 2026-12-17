@@ -14,34 +14,43 @@ export function h(tag, { on = {}, ...attributes } = {}, ...children) {
   return element;
 }
 
-const button = (text, onClick, kind = '') => h('button', { type: 'button', class: `btn ${kind}`, on: { click: onClick } }, text);
-const actions = (...children) => h('div', { class: 'actions' }, ...children);
-const screen = (title, ...children) => h('section', { class: 'screen' }, h('h1', { tabindex: '-1' }, title), ...children);
+export const button = (text, onClick, kind = '') => h('button', { type: 'button', class: `btn ${kind}`, on: { click: onClick } }, text);
+export const actions = (...children) => h('div', { class: 'actions' }, ...children);
+export const screen = (title, ...children) => h('section', { class: 'screen' }, h('h1', { tabindex: '-1' }, title), ...children);
 
 const TYPES = { manga: 'Manga', 'light novel': 'Light novel', manhwa: 'Manhwa', special: 'Wydanie specjalne' };
 const LANGS = { PL: 'PL', EN: 'EN' };
-const SOURCES = { bn: 'z Biblioteki Narodowej', openlibrary: 'z Open Library', photo: 'ze zdjęcia' };
+export const SOURCES = { bn: 'z Biblioteki Narodowej', openlibrary: 'z Open Library', photo: 'ze zdjęcia' };
 
 /** A small book spine in the colors of the series, so it looks the same as on the shelf. */
-function spine(series) {
+export function spine(series) {
   const element = h('span', { class: 'spine', 'aria-hidden': 'true' });
   element.style.background = safeColor(series?.spineColor, '#5c3d22');
   element.style.borderColor = safeColor(series?.spineTextColor, '#c8a96e');
   return element;
 }
 
-const seriesMeta = s => [TYPES[s.type] ?? s.type, s.lang, s.publisher].filter(Boolean).join(' · ');
+export const seriesMeta = s => [TYPES[s.type] ?? s.type, s.lang, s.publisher].filter(Boolean).join(' · ');
 
 // ---- PHOTO ----
-/** Back or front cover. `note` explains why the owner sees this screen. */
-export function photoScreen({ side, note, live, onFile, onLive, onIsbn, onBackAgain, onManual }) {
+/** What happened to the previous volume: { text, count } or null. Shown above the next photo, so scanning goes on without a tap. */
+const lastSaved = saved => saved && h('p', { class: 'saved', role: 'status' }, h('strong', {}, saved.text),
+  saved.count > 0 && h('span', {}, `W tej sesji: ${saved.count}`));
+
+/**
+ * Back or front cover. `note` explains why the owner sees this screen. `saved` is about the previous volume.
+ * `onNumber` is given when only the volume number is missing, so it can be typed instead of photographed.
+ */
+export function photoScreen({ side, note, saved, live, onFile, onLive, onIsbn, onNumber, onBackAgain, onManual }) {
   const file = h('input', {
     type: 'file', accept: 'image/*', capture: 'environment', id: 'photo-file', class: 'visually-hidden',
     on: { change: event => { const [picked] = event.target.files; event.target.value = ''; if (picked) onFile(picked); } },
   });
   const back = side === 'back';
   return screen(back ? 'Tył okładki' : 'Przód okładki',
+    lastSaved(saved),
     note && h('p', { class: 'note', role: 'status' }, note),
+    onNumber && oneField({ id: 'typed-number', label: 'Numer tomu', inputmode: 'decimal', action: 'Dalej', onSubmit: onNumber }),
     h('div', { class: 'frame', 'data-side': side },
       h('span', { class: 'frame-hint' }, back ? 'Kod kreskowy i numer ISBN ostro i z bliska' : 'Cały przód: tytuł i\u00a0numer tomu')),
     isbnEntry(onIsbn),
@@ -54,22 +63,49 @@ export function photoScreen({ side, note, live, onFile, onLive, onIsbn, onBackAg
 }
 
 function isbnEntry(onIsbn) {
-  const input = h('input', { id: 'typed-isbn', type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: '978…' });
-  const error = h('p', { class: 'error', role: 'alert' });
-  const submit = event => { event.preventDefault(); error.textContent = onIsbn(input.value) ?? ''; };
   return h('details', { class: 'isbn-entry' },
     h('summary', {}, 'Wpisz ISBN'),
-    h('form', { novalidate: true, on: { submit } },
-      h('label', { for: 'typed-isbn' }, 'ISBN spod kodu kreskowego'),
-      h('div', { class: 'row' }, input, h('button', { type: 'submit', class: 'btn' }, 'Szukaj')),
-      error));
+    oneField({ id: 'typed-isbn', label: 'ISBN spod kodu kreskowego', inputmode: 'numeric', placeholder: '978…', action: 'Szukaj', onSubmit: onIsbn }));
 }
 
-/** Live preview. `video` is an element that already plays the camera stream. */
-export function liveScreen({ side, video, onSnap, onStop }) {
-  return screen(side === 'back' ? 'Tył okładki' : 'Przód okładki',
-    h('div', { class: 'frame frame-live', 'data-side': side }, video),
+/** One field with its own button. `onSubmit(text)` returns an error text, or nothing when it is fine. */
+function oneField({ id, label, action, onSubmit, ...attributes }) {
+  const input = h('input', { id, type: 'text', autocomplete: 'off', ...attributes });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submit = event => { event.preventDefault(); error.textContent = onSubmit(input.value) ?? ''; };
+  return h('form', { novalidate: true, on: { submit } },
+    h('label', { for: id }, label),
+    h('div', { class: 'row' }, input, h('button', { type: 'submit', class: 'btn' }, action)),
+    error);
+}
+
+/**
+ * Live preview. `video` is an element that already plays the camera stream. `auto`: barcodes are read without a tap.
+ * The target is only a hint about the distance: the photo is always the whole picture.
+ * Returns { element, setHint }.
+ */
+export function liveScreen({ side, video, saved, auto = false, onSnap, onStop }) {
+  const back = side === 'back';
+  const status = h('p', { class: 'live-hint', role: 'status' }, '');
+  const box = h('div', { class: 'video-box' }, video, back && h('div', { class: 'target', 'aria-hidden': 'true' }, h('span', {}, 'tu ustaw kod kreskowy')));
+  // The box has exactly the shape of the picture, so the target is sized in parts of the picture on every phone.
+  const fit = () => {
+    const { videoWidth: width, videoHeight: height } = video;
+    if (!width || !height) return;
+    box.style.setProperty('--ratio', width / height);
+    box.style.setProperty('--target', `${45 * Math.min(1, height / width)}%`);
+  };
+  video.addEventListener('resize', fit); // also when the phone is turned
+  video.addEventListener('loadedmetadata', fit);
+  fit();
+  const element = screen(back ? 'Tył okładki' : 'Przód okładki',
+    lastSaved(saved),
+    h('div', { class: 'frame frame-live', 'data-side': side }, box),
+    status,
     actions(button('Wyłącz podgląd', onStop), button('Pstryk', onSnap, 'btn-main')));
+  const setHint = text => { status.textContent = text; };
+  setHint(auto && back ? 'Kod odczyta się sam. Jeśli nie, użyj „Pstryk”.' : '');
+  return { element, setHint };
 }
 
 // ---- PROGRESS AND ERRORS ----
@@ -90,7 +126,7 @@ export function errorScreen({ message, retryText = 'Spróbuj ponownie', onRetry,
 }
 
 // ---- CHOICES ----
-const choice = (onClick, lead, title, meta) => h('li', {},
+export const choice = (onClick, lead, title, meta) => h('li', {},
   h('button', { type: 'button', class: 'choice', on: { click: onClick } }, lead,
     h('span', { class: 'choice-text' }, h('strong', {}, title), meta && h('span', {}, meta))));
 
@@ -128,7 +164,7 @@ export function seriesScreen({ title, suggested, search, onPick, onNew, onCancel
 }
 
 // ---- FORM ----
-function field({ id, label, hint, value = '', wide = false, ...attributes }) {
+export function field({ id, label, hint, value = '', wide = false, ...attributes }) {
   const input = h('input', { id, type: 'text', autocomplete: 'off', 'aria-describedby': `${id}-info`, ...attributes });
   if (attributes.type === 'checkbox') input.checked = value === true; else input.value = value ?? '';
   return wrap({ id, label, hint, wide }, input);
@@ -146,7 +182,7 @@ function wrap({ id, label, hint, wide }, input) {
   return { input, info, element: h('div', { class: wide ? 'field wide' : 'field' }, h('label', { for: id }, label), input, info) };
 }
 
-const checkbox = (id, label, checked) => {
+export const checkbox = (id, label, checked) => {
   const input = h('input', { id, type: 'checkbox' });
   input.checked = checked;
   return { input, element: h('label', { class: 'check', for: id }, input, h('span', {}, label)) };
@@ -155,10 +191,12 @@ const checkbox = (id, label, checked) => {
 /**
  * Last check before saving. `texts` are the field texts (kept when the series is changed), `series` is null for a new one.
  * `matched`: the series was recognised by its ISBN. `rememberIsbns`: series ISBNs that can be stored, possibly none.
+ * `findSimilar(name)` returns stored series with a similar name, for a new one; `onUseSeries(series, texts)` picks one of them.
+ * `onNumber(texts)`: the owner has changed the volume number.
  * `onSubmit(texts, shown)`: `shown` are the warnings visible while saving, so the owner has already accepted them.
  * Returns { element, read, setErrors, setWarnings, setBusy, setMessage }.
  */
-export function formScreen({ draft, series, matched, texts, rememberIsbns, onChangeSeries, onSubmit, onCancel }) {
+export function formScreen({ draft, series, matched, texts, rememberIsbns, findSimilar, onUseSeries, onNumber, onChangeSeries, onSubmit, onCancel }) {
   const isNew = !series;
   const from = source => (source ? SOURCES[source] : '');
   const check = draft.volumeSource === 'bn' ? from('bn') : draft.volumeSource ? `${from(draft.volumeSource)}, sprawdź` : '';
@@ -204,10 +242,21 @@ export function formScreen({ draft, series, matched, texts, rememberIsbns, onCha
   });
   const setWarnings = list => {
     warnings.replaceChildren(...list.map(text => h('p', {}, text)));
-    save.textContent = list.length ? 'Zapisz mimo to' : 'Zapisz';
+    save.textContent = list.length ? 'Dodaj nową' : 'Zapisz';
   };
-  // A warning is about the number and ISBN it was shown for.
-  for (const name of ['volNumber', 'isbn']) fields[name].input.addEventListener('input', () => setWarnings([]));
+  fields.volNumber.input.addEventListener('change', () => onNumber?.(readTexts()));
+
+  const similar = h('div', { class: 'similar wide', role: 'status' });
+  if (isNew && findSimilar) {
+    const render = () => {
+      const found = findSimilar(fields.name.input.value);
+      similar.replaceChildren(...(found.length ? [h('p', {}, 'Masz już podobną serię. Jeśli to ta sama, wybierz ją:'),
+        h('ul', { class: 'choices' }, ...found.map(s => choice(() => onUseSeries(s, readTexts()), spine(s), s.name, seriesMeta(s))))] : []));
+    };
+    // A warning is about the name it was shown for.
+    fields.name.input.addEventListener('input', () => { setWarnings([]); render(); });
+    render();
+  }
 
   const element = h('section', { class: 'screen' },
     h('h1', { tabindex: '-1' }, 'Sprawdź i zapisz'),
@@ -219,7 +268,7 @@ export function formScreen({ draft, series, matched, texts, rememberIsbns, onCha
           matched && h('span', { class: 'matched' }, 'Rozpoznana po ISBN-ie serii')),
         button('Zmień', () => onChangeSeries(readTexts()))),
       isNew && h('fieldset', {}, h('legend', {}, 'Seria'),
-        ...pick(['name', 'shortName', 'type', 'lang', 'publisher', 'heightMm', 'spineColor', 'spineTextColor'])),
+        ...pick(['name']), similar, ...pick(['shortName', 'type', 'lang', 'publisher', 'heightMm', 'spineColor', 'spineTextColor'])),
       h('fieldset', {}, h('legend', {}, 'Tom'),
         draft.volumeTitle && h('p', { class: 'hint wide' }, `Tytuł tomu: ${draft.volumeTitle}`),
         ...pick(['volNumber', 'spineMm', 'isbn', 'pages']), !isNew && fields.heightMm?.element,
