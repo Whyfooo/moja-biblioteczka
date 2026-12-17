@@ -1,6 +1,6 @@
 # Etap 4b: uzupełnianie tomów z bazy i tom po ISBN-ie serii
 
-**Status (17.12.2026):** kod gotowy (kroki 1–9). Czeka na deploy Workera, push i testy na telefonie (lista niżej).
+**Status (17.12.2026):** wdrożony i przetestowany na telefonie. Otwarte: kod kreskowy z podglądu nie odczytał się ani razu (wyniki niżej).
 
 ## Kontekst
 
@@ -135,6 +135,26 @@ Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, 
 4. **Prawdziwy zapis:** najpierw tylko Chainsaw Man 22, sprawdzenie w panelu (grzbiet 11 mm bez zmian). Potem cała seria.
 5. **`npm run backup`** i `restore-diff.mjs --backup <kopia z punktu 3>` (dry-run): różnić mogą się tylko ISBN, strony, ich źródła oraz wysokość i ISBN serii.
 6. Dopiero potem reszta kolekcji, z kopią przed każdą większą sesją.
+
+## Wyniki testów na telefonie (17.12.2026, Chrome, Android)
+
+| Test | Wynik |
+|---|---|
+| Uzupełnianie tomu z bazy | działa |
+| Lista serii, Chainsaw Man | działa: 21 tomów; tomy 3, 5 i 11 bez ISBN-u (`shared`) |
+| Jujutsu Kaisen, limit procesora Workera | bez błędu |
+| „Ten tom ma już wszystko” | działa |
+| Studio JG, drugi tom tej samej serii | działa, bez ponownego pytania o serię |
+| Tom angielski, Oregairu 14.5 | działa, dane z Open Library |
+| **Kod kreskowy z podglądu** | **nie działa: ani jednego odczytu**, wszystkie skany przez „Zrób zdjęcie” |
+| Ostrzeżenie „Tokyo Ghul”, tryb samolotowy, odległość przy ramce | brak zgłoszonego wyniku |
+
+**Prawdziwy zapis:** cała seria Chainsaw Man, przypadkiem poza trybem próbnym. `restore-diff` względem `backup-2026-12-17-0957.json` pokazał 23 różnice:
+
+- seria Chainsaw Man: `heightMm` 200 z BN
+- tomy 1–22: `isbn`, `pages`, `sources.pages: "bn"`; bez ISBN-u dla 3, 5 i 11
+
+`spineMm` bez zmian, żadnych innych serii. Wynik zgodny z oczekiwaniami.
 
 ## Kroki i commity
 
