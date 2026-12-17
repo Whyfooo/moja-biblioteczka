@@ -1,0 +1,153 @@
+# Etap 4b: uzupełnianie tomów z bazy i tom po ISBN-ie serii
+
+**Status (17.12.2026):** plan zatwierdzony przez właściciela, w realizacji.
+
+## Kontekst
+
+Skaner umie dziś tylko dodawać tomy. W bazie jest 612 tomów, a strony i ISBN ma jeden. Do szacowania grzbietu potrzebne są pary: zmierzona grubość i liczba stron, osobno dla wydawcy. Po tym etapie skan tomu z bazy uzupełnia jego puste pola. Sam ISBN serii wystarczy, żeby pobrać dane tomu, a jeden skan może uzupełnić całą serię.
+
+## Co wyszło przy sprawdzaniu (17.12.2026, żywa BN i kopia z 9:57)
+
+- **Chainsaw Man 22 jest w BN:** ISBN `9788383894959`, 192 strony, 200 mm. To 40. z 45 rekordów serii, a Worker pobiera dziś tylko 20. Potrzebne jest stronicowanie.
+- **Tomu 23 BN jeszcze nie ma.** Zostanie bez ISBN-u i stron, chyba że wpiszesz je ręcznie.
+- **BN wpisuje czasem ISBN jednego tomu przy kilku.** `9788380969254` jest przy tomach 3, 4 i 5 Chainsaw Mana. Podobnie w Re: Zero, Jujutsu Kaisen, Księdze Vanitasa i Battle Angel Alita.
+- **Z tego wynika błąd w obecnym skanerze:** `/lookup` uznaje taki numer za ISBN serii, więc skaner mógłby go zapamiętać przy serii. W bazie jeszcze się to nie stało. Poprawka wchodzi do tego etapu, przed masowym skanowaniem.
+- **Jeden skan na serię daje dużo.** W 30 polskich seriach z ISBN-em serii BN zna strony 249 Twoich tomów. To dolna granica, bo serie szukałem po tytule:
+
+| Wydawca | Twoje tomy | Strony znane przez ISBN serii |
+|---|---|---|
+| Waneko | 201 | 166 |
+| JP Fantastica | 73 | 52 |
+| Kotori | 43 | 10 |
+| Dango | 3 | 3 |
+| Studio JG | 189 | 18 (jedna seria) |
+
+## Decyzje właściciela (17.12.2026)
+
+1. Po skanie jednego tomu skaner proponuje uzupełnienie **wszystkich Twoich tomów tej serii**, z listą do zatwierdzenia.
+2. Kod kreskowy czytany **automatycznie z podglądu** (`BarcodeDetector` w Chrome na Androidzie, bez zależności). „Zrób zdjęcie” zostaje jako zapas.
+
+## Ekrany
+
+```
+A. PODGLĄD                B. MASZ JUŻ TEN TOM        C. POZOSTAŁE TOMY
+┌───────────────────┐     ┌───────────────────┐     ┌───────────────────┐
+│ ✓ Chainsaw Man 22 │     │ Chainsaw Man      │     │ Chainsaw Man      │
+│   W tej sesji: 14 │     │ tom 22 · Waneko   │     │ 20 tomów z BN     │
+│ ┌───────────────┐ │     │ ISBN              │     │ ☑ 1   192 str.    │
+│ │  ┌─────────┐  │ │     │  brak → [978838…] │     │       978838096…  │
+│ │  │ ||||||| │  │ │     │ Strony            │     │ ☑ 3   192 str.    │
+│ │  └─────────┘  │ │     │  brak → [192] BN  │     │       ISBN niepewny│
+│ │ tu ustaw kod  │ │     │ Wysokość serii    │     │ ☐ 24  210 str.    │
+│ └───────────────┘ │     │  brak → [200] BN  │     │       BN też: 212 │
+│ [Wyłącz] [Pstryk] │     │ [Inny tom][Uzupeł.]│    │ [Pomiń] [Uzupełnij]│
+└───────────────────┘     └───────────────────┘     └───────────────────┘
+```
+
+- **A. Podgląd.** Ramka ma ok. 45% szerokości obrazu (to mniej więcej 12 cm od okładki; dobiorę na Twoim telefonie). Ramka tylko podpowiada, „Pstryk” nadal wysyła cały obraz. Kod musi się odczytać tak samo dwa razy z rzędu, telefon krótko wibruje. Kod tomu sprzed chwili jest pomijany, żeby nie skanował się w kółko.
+- **B. „Masz już ten tom”** zastępuje „Zapisz mimo to”. Puste pola są wypełnione propozycją i można je poprawić (wtedy źródło to `manual`) albo wyczyścić. Pola, które masz, są tylko do odczytu; gdy katalog podaje co innego, widać obie wartości i zostaje Twoja. Gdy nic nie brakuje: „Ten tom ma już wszystko”.
+- **C. „Pozostałe tomy”** pojawia się po zapisie, gdy BN zna inne Twoje tomy z pustymi polami. Uzupełnia tylko tomy, które masz, i nigdy nie dodaje nowych. Tomy, dla których BN podaje różne liczby stron, są odznaczone.
+- **Numer tomu bez drugiego zdjęcia:** gdy znana jest tylko seria, obok „Zrób zdjęcie” przodu jest pole „Numer tomu”.
+- **Nowa seria:** gdy nazwa jest podobna do istniejącej, formularz pokazuje ją z typem i językiem, z przyciskiem „To ta seria”. Zapis nowej wymaga drugiego potwierdzenia.
+
+## Tom za tomem
+
+- Po zapisie od razu wraca ekran zdjęcia z potwierdzeniem na górze, bez ekranu „Zapisano”. Jeśli używałeś podglądu, włącza się sam.
+- **Stuknięcia na tom: jedno** („Uzupełnij”), gdy kod się odczyta i seria jest znana. Ze zdjęciem ok. 4. Samego aparatu strona nie może otworzyć bez stuknięcia.
+- **Serie bez ISBN-u serii (Studio JG):** po pierwszym ręcznym wyborze skaner pamięta do końca sesji, że ten tytuł z BN to ta seria. Nie zgaduje, gdy pasują dwie równie dobrze (Toradora: manga i light novel).
+- Lista serii jest czytana raz na sesję, a nie przy każdym tomie. Transakcja i tak czyta świeże dane.
+- **Proponowana kolejność:** najpierw po jednym tomie z serii Waneko, JP Fantastica i Kotori. Potem Studio JG tom po tomie: na początek ok. 30 tomów o różnej grubości, bo do średniej nie trzeba wszystkich 189. Tomy angielskie na końcu; Open Library często nie zna stron, więc wpiszesz je ręcznie.
+
+## Zasady uzupełniania
+
+| Sytuacja | Co robi skaner |
+|---|---|
+| ta sama seria i numer, w bazie brak ISBN-u albo jest ten sam | ekran B |
+| ten sam ISBN w dowolnej serii | ekran B, bez pytania o serię |
+| ten sam numer, ale w bazie inny ISBN | ekran B z ostrzeżeniem, strony niewypełnione (może inne wydanie) |
+| ISBN wskazuje jeden tom, a seria i numer inny | pokazuje oba, nic nie zapisuje |
+| dwa tomy z tym samym numerem | pyta, który |
+
+- Zapis to transakcja: czyta tom i serię na nowo i wypełnia tylko pola, które **nadal są puste**. Żadna istniejąca wartość się nie zmienia, nie tylko `manual`. Wynik mówi, co naprawdę zapisano.
+- Cała seria to jedna transakcja: wszystko albo nic. Ponowienie po zerwanej sieci jest bezpieczne.
+- ISBN tomu z listy BN jest proponowany tylko, gdy BN wpisuje go przy jednym numerze. Numer odczytany z Twojego egzemplarza zostaje.
+- Poprawienie numeru tomu w formularzu podmienia też dane z BN, żeby nie zostały strony innego tomu.
+
+## Zmiany w Workerze (deploy robisz Ty)
+
+1. **Nowy `POST /series`**, treść `{ "isbn": "9788380969223" }`. To osobny endpoint, bo `/lookup` odpowiada „który to ISBN”, a ten „jakie są tomy”. Kontrola originu, tokena, typu i limitu 1 KB jest wspólna (`handle()`).
+   ```json
+   { "kind": "series", "series": "Chainsaw man", "publisher": "Waneko", "truncated": false,
+     "volumes": [{ "volume": 22, "isbn": "9788383894959", "volumeTitle": null, "year": 2026,
+                   "pages": 192, "otherPages": [], "heightMm": 200 }] }
+   ```
+   - Jeden wpis na numer, z najnowszego rekordu (`bestRecord`). `isbn` to `null`, gdy numer jest niejednoznaczny.
+   - Do 3 stron po 100 rekordów na każdą postać numeru, czyli najwyżej 6 zapytań do BN. Adres następnej strony buduje Worker z ID rekordu, nie bierze go z odpowiedzi. `truncated: true`, gdy rekordów jest więcej.
+   - Numer, który nie jest ISBN-em serii, daje pustą listę.
+2. **`/lookup`: nowy `kind: "shared"`** dla numeru przy kilku tomach, gdy każdy rekord ma też inny numer opisany jako „seria”. Stary skaner potraktuje go jak nieznany, więc kolejność wdrożenia jest bezpieczna.
+
+Pliki: `worker/src/bn.ts`, `choose.ts`, `index.ts`, nowy `series.ts`, testy, `worker/README.md`. Rekordy Chainsaw Mana (przycięte, CC0) trafią do `worker/test/fixtures/bn.json`.
+
+Odczyt 45 rekordów zajął u mnie 2–6 ms, a darmowy plan Cloudflare daje ok. 10 ms procesora. Największa sprawdzona seria (Jujutsu Kaisen) ma 81 rekordów, dlatego jest w planie testów.
+
+## Kod strony
+
+Format danych bez zmian, bez migracji i nowych zależności. Nowe funkcje są w nowych plikach z powodu cache Pages.
+
+| Plik | Rola |
+|---|---|
+| `js/complete.js` (nowy, czysty) | `findExisting`, `completionFields` (było → będzie), `completionPatch`, `seriesCompletion` (lista C), `recordFor(lista, numer)` |
+| `js/barcode.js` (nowy) | czyste `acceptCode` (dwa odczyty, 978/979, pomijanie poprzedniego) i cienka obsługa `BarcodeDetector` |
+| `js/completeview.js`, `js/completesave.js` (nowe) | ekrany B i C; transakcje i ich wersje próbne, tomy po ISBN-ie |
+| `js/scanflow.js`, `js/scanapi.js` | `shared`, odczyt odpowiedzi `/series`, metoda `series` |
+| `js/seriesmatch.js` | pamięć tytułów w sesji; podobne nazwy przez istniejące `suggestSeries` |
+| `scan.html`, `js/scanview.js` | nowe kroki, ramka, pole numeru, licznik sesji |
+
+Kolejność kroków: `… → form → match → volumes → existing → complete albo edit`. `volumes` pyta `/series`, gdy znane są numer i ISBN serii (ze zdjęcia albo zapisany przy serii), a brakuje stron lub ISBN-u. Po błędzie tego kroku można iść „Dalej bez danych z BN”.
+
+Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, `readFields`, `previewScan` (wzór trybu próbnego).
+
+## Testy
+
+- **`node:test` (strona):** każdy wiersz tabeli zasad; `manual` i inne wartości nietknięte; źródła; puste i poprawione pola; lista serii bez dodawania tomów; zmiana numeru; kod odczytany raz, dwa razy, powtórzony i spoza 978/979; Toradora; nowa seria o podobnej nazwie.
+- **`node:test` (Worker):** Chainsaw Man 22 z ISBN-u serii (rekord ze strony 1 przy limicie 100), stronicowanie i `truncated`, ISBN przy tomach 3/4/5, różne liczby stron, 400/401/403/413/415/502, brak zapytań do BN bez tokena. Zerowa Maria bez zmian.
+- **Atrapa w Firefoksie (390×844):** `/worker/series` w `server.mjs`, sztuczny `BarcodeDetector`, nowy `s3.mjs`. Pełne ścieżki, 10 tomów z rzędu, zerwana odpowiedź i ponowienie, wartość wpisana w panelu w trakcie, tryb próbny bez zapisów, XSS. Stare `s1.mjs` i `s2.mjs` nadal zielone (poza celowo zmienionym „Zapisz mimo to”).
+- **Prawdziwa BN, tylko odczyt:** `/series` w `wrangler dev` z podstawionym logowaniem, Chainsaw Man i Jujutsu Kaisen.
+- **Nie sprawdzę sam:** `BarcodeDetector` i ramki na Twoim telefonie oraz limitu procesora na Cloudflare.
+
+## Twój plan testów na telefonie
+
+1. **Deploy Workera**, potem **push**, potem 15 minut przerwy (cache Pages).
+2. **Tryb próbny** (`scan.html?proba=1`), nic się nie zapisuje:
+   - Chainsaw Man 22: kod z podglądu albo zdjęcie tyłu, numer wpisany ręcznie. Oczekiwane: `9788383894959`, 192 strony, 200 mm, potem lista pozostałych tomów
+   - Chainsaw Man 3: numer nie trafia do ISBN-ów serii
+   - Jujutsu Kaisen: lista całej serii (test limitu procesora)
+   - Zew Nocy 19: „ma już wszystko” albo tylko brakujące pola
+   - dwa tomy Studio JG z jednej serii: przy drugim bez pytania o serię
+   - tom angielski ze stronami wpisanymi ręcznie, tryb samolotowy
+   - ramka: czy odległość jest dobra i czy kod łapie się sam
+   - nowa seria „Tokyo Ghul”: ostrzeżenie
+3. **`npm run backup`** na komputerze.
+4. **Prawdziwy zapis:** najpierw tylko Chainsaw Man 22, sprawdzenie w panelu (grzbiet 11 mm bez zmian). Potem cała seria.
+5. **`npm run backup`** i `restore-diff.mjs --backup <kopia z punktu 3>` (dry-run): różnić mogą się tylko ISBN, strony, ich źródła oraz wysokość i ISBN serii.
+6. Dopiero potem reszta kolekcji, z kopią przed każdą większą sesją.
+
+## Kroki i commity
+
+Testy przed każdym commitem, bez push i deployu.
+
+1. HANDOFF (i tabela wyników w `docs/ETAP-4.md`): sprostowania. Zerowa Maria 6 (`isbnsRead: 3`, `chosen: 9788365229939`), zdjęcia poziome, `okladka.jpg` zamknięte; Chainsaw Man 23 dodany skanerem, seria rozpoznana automatycznie.
+2. `docs/ETAP-4B.md`: ten plan.
+3. Worker: `shared` w `/lookup`.
+4. Worker: `/series`, README.
+5. `js/complete.js`, zmiany w `scanflow.js` i `seriesmatch.js`, z testami.
+6. Ekrany A, B, C, pole numeru i ostrzeżenie o nowej serii na atrapie. **STOP: podglądy PNG do Twojej oceny.**
+7. Podpięcie kroków, `/series` i zapis transakcją, tryb próbny.
+8. `js/barcode.js`, ramka, praca tom za tomem.
+9. v1.10, HANDOFF, ARCHITECTURE. **STOP: Twój deploy, push i testy.**
+
+## Do Twojej wiadomości
+
+- **Skaner nie doda już drugiego egzemplarza tego samego tomu.** W bazie nie ma dziś ani jednego; w panelu nadal można.
+- **Lista całej serii opiera się na rekordach BN, nie na Twoim egzemplarzu.** Przy innym wydaniu strony mogą się różnić; wartość poprawisz w panelu.
+- **Poza zakresem:** samo liczenie mm na stronę (następny etap), okładki i zdjęcia grzbietów, szukanie w BN po tytule dla Studio JG.
