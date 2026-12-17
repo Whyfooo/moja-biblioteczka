@@ -118,10 +118,10 @@ export function busyScreen({ photoUrl, text, onCancel }) {
   return { element, setText: value => { status.textContent = value; } };
 }
 
-export function errorScreen({ message, retryText = 'Spróbuj ponownie', onRetry, onRestart, onManual }) {
+export function errorScreen({ message, retryText = 'Spróbuj ponownie', manualText = 'Wypełnij ręcznie', onRetry, onRestart, onManual }) {
   return screen('Nie udało się',
     h('p', { class: 'note note-error', role: 'alert' }, message),
-    h('div', { class: 'links' }, button('Nowe zdjęcie', onRestart, 'btn-link'), button('Wypełnij ręcznie', onManual, 'btn-link')),
+    h('div', { class: 'links' }, button('Nowe zdjęcie', onRestart, 'btn-link'), button(manualText, onManual, 'btn-link')),
     actions(button(retryText, onRetry, 'btn-main')));
 }
 

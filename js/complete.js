@@ -5,6 +5,12 @@ import { withManualSources } from './schema.js';
 
 const isEmpty = value => value === null || value === undefined;
 
+// A number read by the model or guessed from a title is weaker than a stored ISBN.
+const isSureNumber = draft => draft.volume !== null && !['photo', 'openlibrary'].includes(draft.volumeSource);
+
+/** The draft with the number of the stored volume that has its ISBN, when its own number is missing or only guessed. */
+export const withStoredNumber = (draft, stored) => (isSureNumber(draft) ? draft : { ...draft, volume: stored.volNumber, volumeSource: 'manual' });
+
 /**
  * Which stored volume the scan is about. `volumes` are the fresh volumes of the chosen series, `byIsbn` the volumes with the
  * scanned ISBN in any series. Returns { kind, ... }:
@@ -18,9 +24,7 @@ export function findExisting({ draft, volumes, byIsbn }) {
   if (byIsbn.length === 1) {
     const [volume] = byIsbn;
     const agrees = byNumber.some(v => v.id === volume.id);
-    // A number read by the model or guessed from a title is weaker than a stored ISBN.
-    const isSure = draft.volume !== null && !['photo', 'openlibrary'].includes(draft.volumeSource);
-    return agrees || !isSure
+    return agrees || !isSureNumber(draft)
       ? { kind: 'match', volume, otherIsbn: false }
       : { kind: 'conflict', volume, other: byNumber[0] ?? null };
   }
@@ -135,6 +139,12 @@ export function seriesCompletion(stored, volumes) {
     }];
   }).sort((a, b) => a.volNumber - b.volNumber);
 }
+
+const FILLED = { isbn: 'ISBN', pages: 'strony', heightMm: 'wysokość serii', seriesIsbns: 'ISBN serii' };
+
+/** "ISBN, strony": what a patch from completionPatch fills, or '' when nothing. */
+export const describePatch = ({ volumeUpdate, seriesUpdate }) =>
+  Object.keys(FILLED).filter(name => name in { ...volumeUpdate, ...seriesUpdate }).map(name => FILLED[name]).join(', ');
 
 /** The update of one row from seriesCompletion, or null when somebody has filled it in the meantime. `current` must be fresh. */
 export const rowPatch = (current, row) => volumePatch(current, row, row.pages, 'bn');

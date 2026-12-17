@@ -153,18 +153,25 @@
 
 <script type="module">
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
+import {
+  completionFields, describePatch, findExisting, mergeTexts, seriesCompletion, seriesIsbnToAsk, withListed, withNumber, withStoredNumber,
+} from "./js/complete.js";
+import {
+  fetchStoredVolumes, fetchVolumesByIsbn, previewCompletion, previewRows, saveCompletion, saveRows,
+} from "./js/completesave.js";
+import { completeScreen, conflictScreen, restScreen, severalScreen } from "./js/completeview.js";
 import { parseIsbn } from "./js/inputs.js";
 import { hasCamera, openCamera, shrinkPhoto } from "./js/photo.js";
 import { createScanApi } from "./js/scanapi.js";
-import { checkNewSeries, findDuplicates, formTexts, readFields } from "./js/scandoc.js";
+import { checkNewSeries, formTexts, readFields } from "./js/scandoc.js";
 import {
-  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, frontNote, keepKnown, newDraft, saveErrorMessage, withCheckedIsbns, withPhoto,
+  ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, frontNote, keepKnown, needsNumber, newDraft, saveErrorMessage, withCheckedIsbns, withPhoto,
 } from "./js/scanflow.js";
 import { fetchSeries, newId, previewScan, saveScan } from "./js/scansave.js";
 import { busyScreen, doneScreen, errorScreen, formScreen, liveScreen, photoScreen, pickScreen, seriesScreen } from "./js/scanview.js";
-import { matchPublisher, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
-import { fetchSeriesVolumes } from "./js/serverdata.js";
+import { matchPublisher, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
 import { nextOrder } from "./js/shelves.js";
+import { volumesWord, parseVolumeNumber } from "./js/volumes.js";
 
 const $ = id => document.getElementById(id);
 const isTrial = new URLSearchParams(location.search).get('proba') === '1';
@@ -175,6 +182,26 @@ const api = createScanApi({ getToken: forceRefresh => auth.currentUser.getIdToke
 let camera = null;             // running live preview
 let job = new AbortController(); // everything that belongs to the current screen; aborted when another screen appears
 let afterLogin = null;         // what to repeat after signing in again
+
+// What stays between volumes, so scanning one after another needs few taps and few requests. Gone after a reload.
+const session = {
+  series: null, seriesReadAt: 0, // the owner's series
+  titles: new Map(),             // title in the catalogue -> series chosen by the owner
+  lists: new Map(),              // series ISBN -> its volumes in the library
+  offered: new Set(),            // series whose other volumes were already offered
+  saved: null, count: 0,         // message about the last volume, how many so far
+  live: false,                   // the next volume starts with the live preview
+};
+const SERIES_MAX_AGE_MS = 10 * 60_000;
+
+/** The list may be a few minutes old. Every save reads the series again, so it cannot overwrite anything. */
+async function loadSeries(force = false) {
+  if (force || !session.series || Date.now() - session.seriesReadAt > SERIES_MAX_AGE_MS) {
+    session.series = await fetchSeries();
+    session.seriesReadAt = Date.now();
+  }
+  return session.series;
+}
 
 /** Shows a screen and ends whatever the previous one was doing. Returns the signal of the new screen. */
 function show(element) {
@@ -190,14 +217,24 @@ function show(element) {
 }
 
 // ---- PHOTO ----
-// `book` is the volume being scanned: { side, draft, note, front, series, photoUrl }. `draft` is what is known so far,
-// `front` the answer about its front cover, `series` the owner's series read for this volume.
-function startBook() { askForPhoto({ side: 'back', draft: newDraft(), front: null, series: null, photoUrl: null }); }
+// `book` is the volume being scanned: { side, draft, note, front, series, byIsbn, photoUrl, saved }. `draft` is what is known so far,
+// `front` the answer about its front cover, `series` the owner's series, `byIsbn` stored volumes with the same ISBN.
+function startBook() {
+  const book = { side: 'back', draft: newDraft(), front: null, series: null, byIsbn: [], photoUrl: null, saved: session.saved };
+  askForPhoto(book);
+  if (session.live) startLive(book);
+}
 
 function askForPhoto(book, note = book.note) {
   book.note = note;
+  const typeNumber = text => {
+    const number = parseVolumeNumber(text);
+    if (number === null) return 'Podaj liczbę całkowitą lub połówkową, np. 6 albo 6.5.';
+    setPhoto(book, null);
+    follow(book, { step: 'form', draft: withNumber(book.draft, number) });
+  };
   show(photoScreen({
-    side: book.side, note, live: hasCamera(),
+    side: book.side, note, saved: book.saved, live: hasCamera(),
     onFile: file => { setPhoto(book, file); follow(book, { step: 'shrink', file }); },
     onLive: () => startLive(book),
     onIsbn: text => {
@@ -206,6 +243,7 @@ function askForPhoto(book, note = book.note) {
       setPhoto(book, null);
       follow(book, { step: 'lookup', isbns: [isbn], barcodeIsbn: null });
     },
+    onNumber: book.side === 'front' && needsNumber(book.draft) ? typeNumber : undefined,
     onBackAgain: book.side === 'front' ? startBook : undefined,
     onManual: () => fillByHand(book),
   }));
@@ -224,7 +262,7 @@ async function startLive(book) {
   if (signal.aborted || document.hidden) { opened.stop(); return; }
   let isSnapped = false;
   const screen = liveScreen({
-    side: book.side, video: opened.video, onStop: () => askForPhoto(book),
+    side: book.side, video: opened.video, saved: book.saved, onStop: () => { session.live = false; askForPhoto(book); },
     onSnap: async () => {
       if (isSnapped) return;
       isSnapped = true;
@@ -237,6 +275,7 @@ async function startLive(book) {
     },
   });
   const live = show(screen.element);
+  if (book.side === 'back') session.live = true;
   camera = { stop: opened.stop, close: () => askForPhoto(book) };
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) camera?.close(); });
@@ -245,6 +284,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) camer
 const STEP_TEXT = {
   shrink: 'Przygotowuję zdjęcie…', scan: 'Czytam okładkę…', lookup: 'Szukam w Bibliotece Narodowej…',
   openlibrary: 'Szukam w Open Library…', check: 'Sprawdzam ISBN serii…', match: 'Szukam serii u Ciebie…',
+  volumes: 'Szukam tomu w Bibliotece Narodowej…', existing: 'Sprawdzam, czy masz ten tom…', rest: 'Sprawdzam pozostałe tomy serii…',
 };
 
 // Each step returns the next one. Steps that are not here are screens.
@@ -266,18 +306,66 @@ const STEPS = {
     return afterOpenLibrary(isbns, await api.openLibrary(isbns, signal), barcodeIsbn);
   },
 
-  // The front is photographed once. If that did not help either, the form opens with what is known.
-  front: (book, { draft, badIsbns }) => ({ step: book.front ? 'form' : 'askFront', draft: keepKnown(book.draft, draft), badIsbns }),
+  // The front is photographed once. If that did not help either, the form opens with what is known. Only a number that would be enough
+  // to find the volume in its series is asked for again.
+  front: (book, { draft, badIsbns }) => {
+    const known = withPhoto(keepKnown(book.draft, draft), book.front);
+    return { step: book.front && !needsNumber(known) ? 'form' : 'askFront', draft: known, badIsbns };
+  },
 
   form: (book, { draft }) => ({ step: 'match', draft: withPhoto(keepKnown(book.draft, draft), book.front) }),
 
   async match(book, { draft }) {
-    book.series ??= await fetchSeries();
+    book.series = await loadSeries();
+    book.byIsbn = draft.isbn ? await fetchVolumesByIsbn(draft.isbn) : [];
+    const stored = book.byIsbn.length === 1 ? book.byIsbn[0] : null;
+    const ownSeries = stored && book.series.find(s => s.id === stored.seriesId);
+    if (ownSeries) return { step: 'volumes', draft: withStoredNumber(draft, stored), series: ownSeries, matched: true };
     // Stored numbers were checked before, so an unclear one that is among them needs no checking.
     const matches = seriesByIsbn(book.series, [...draft.seriesIsbns, ...draft.unclearIsbns]);
-    if (matches.length === 1) return { step: 'edit', draft, series: matches[0] };
+    if (matches.length === 1) return { step: 'volumes', draft, series: matches[0], matched: true };
     if (!matches.length && draft.unclearIsbns.length) return { step: 'check', draft };
+    const remembered = !matches.length && rememberedSeries(session.titles, draft, book.series);
+    if (remembered) return { step: 'volumes', draft, series: remembered };
     return { step: 'chooseSeries', draft, suggested: matches.length ? matches : suggestSeries(book.series, draft.title) };
+  },
+
+  /**
+   * With the number and the series ISBN the library knows the volume. From here on a step also carries `series` (null = a new one), `matched`
+   * and, after the owner has typed something, `texts` of the form with `base`, the proposals they started from.
+   */
+  async volumes(book, next, signal) {
+    const isbn = book.withoutList ? null : seriesIsbnToAsk(next.draft, next.series);
+    if (!isbn) return { ...next, step: 'existing' };
+    const list = session.lists.get(isbn) ?? await api.series(isbn, signal);
+    session.lists.set(isbn, list);
+    return { ...next, step: 'existing', draft: withListed(next.draft, list.volumes) };
+  },
+
+  async existing(book, next) {
+    const found = await findStored(book, next.draft, next.series);
+    return { ...next, ...found, step: STORED_SCREEN[found.kind] };
+  },
+
+  /** Other volumes of the series that the library can complete. A convenience, so a failure only leaves a note. */
+  async rest(book, { draft, series, seriesIsbns = [], volumeId }, signal) {
+    // Only numbers stored in the series or accepted for it: the scan may have pointed to another series before the owner corrected it.
+    const own = [...(series.seriesIsbns ?? []), ...seriesIsbns];
+    const isbn = own.find(i => draft.seriesIsbns.includes(i)) ?? own[0];
+    if (!isbn || session.offered.has(series.id)) return { step: 'next' };
+    try {
+      const list = session.lists.get(isbn) ?? await api.series(isbn, signal);
+      session.lists.set(isbn, list);
+      const stored = (await fetchStoredVolumes(series.id)).filter(v => v.id !== volumeId);
+      session.offered.add(series.id);
+      const rows = seriesCompletion(stored, list.volumes);
+      return rows.length ? { step: 'offer', series, rows, truncated: list.truncated } : { step: 'next' };
+    } catch (error) {
+      signal.throwIfAborted();
+      console.error(error);
+      session.saved = { text: `${session.saved?.text ?? ''} Nie udało się sprawdzić pozostałych tomów serii.`.trim(), count: session.count };
+      return { step: 'next' };
+    }
   },
 
   // Only saves the owner some typing later, so a failure is not worth stopping for.
@@ -290,27 +378,48 @@ const STEPS = {
 
 const SCREENS = {
   askFront(book, { draft, badIsbns }) {
+    const isRepeated = Boolean(book.front);
     Object.assign(book, { side: 'front', draft });
-    askForPhoto(book, frontNote(draft, badIsbns));
+    askForPhoto(book, isRepeated ? 'Nie odczytałam numeru tomu. Wpisz go albo zeskanuj przód jeszcze raz.' : frontNote(draft, badIsbns));
   },
   pick: (book, { drafts }) => show(pickScreen({
     drafts,
     onPick: draft => follow(book, { step: 'form', draft }),
     onNone: () => follow(book, { step: 'front', draft: newDraft() }),
   })),
-  chooseSeries: (book, { draft, suggested }) => {
-    const texts = formTexts(draft, matchPublisher(draft.publishers, book.series));
-    chooseSeries({ book, draft, suggested, texts, onCancel: startBook });
+  chooseSeries: (book, { draft, suggested }) => chooseSeries({ book, draft, suggested, onCancel: startBook }),
+  edit: (book, next) => openForm({ book, ...next }),
+  complete: (book, next) => openCompletion({ book, ...next }),
+  conflict: (book, { draft, series, matched, volume, other, texts, base }) => {
+    const named = v => v && { ...v, name: seriesOf(book, v)?.name ?? 'nieznana seria' };
+    show(conflictScreen({
+      isbn: draft.isbn, number: draft.volume, volume: named(volume), other: named(other),
+      onNumber: () => openForm({ book, draft, series, matched, texts, base }), onNext: startBook,
+    }));
   },
-  edit: (book, { draft, series }) => {
-    const texts = formTexts(draft, matchPublisher(draft.publishers, book.series));
-    openForm({ book, draft, texts, series, matched: true });
-  },
+  several: (book, { volumes, ...next }) => show(severalScreen({
+    volumes: volumes.map(v => ({ ...v, name: seriesOf(book, v)?.name ?? 'nieznana seria' })),
+    onPick: id => openCompletion({ book, ...next, volume: volumes.find(v => v.id === id), otherIsbn: false }), onCancel: startBook,
+  })),
+  offer: (book, next) => offerRest(next),
+  next: () => startBook(),
 };
+
+/** Answer of findExisting -> screen. */
+const STORED_SCREEN = { none: 'edit', match: 'complete', conflict: 'conflict', several: 'several' };
+
+const seriesOf = (book, volume) => book.series.find(s => s.id === volume.seriesId);
+
+/** Fresh check whether the volume is already stored, see findExisting. A save that went through without an answer is not a copy of itself. */
+async function findStored(book, draft, series) {
+  const others = volumes => volumes.filter(v => v.id !== book.volumeId);
+  const [volumes, byIsbn] = await Promise.all([series ? fetchStoredVolumes(series.id) : [], draft.isbn ? fetchVolumesByIsbn(draft.isbn) : []]);
+  return findExisting({ draft, volumes: others(volumes), byIsbn: others(byIsbn) });
+}
 
 /** Goes step by step until a screen needs the owner. After an error it can be repeated from the step that failed. */
 async function follow(book, start) {
-  const busy = busyScreen({ photoUrl: book.photoUrl, text: STEP_TEXT[start.step] ?? STEP_TEXT.match, onCancel: () => askForPhoto(book) });
+  const busy = busyScreen({ photoUrl: book.photoUrl, text: STEP_TEXT[start.step] ?? STEP_TEXT.match, onCancel: start.step === 'rest' ? startBook : () => askForPhoto(book) });
   const signal = show(busy.element);
   let current = start;
   try {
@@ -336,7 +445,13 @@ function showError(book, failed, error) {
     ...(isSignedOut && { retryText: 'Zaloguj się' }),
     onRetry: isSignedOut ? () => signOut(auth) : retry,
     onRestart: () => askForPhoto(book),
-    onManual: () => fillByHand(book, failed),
+    // The list of volumes is not necessary: without it the owner types the data.
+    ...(failed.step === 'volumes' && { manualText: 'Dalej bez danych z BN' }),
+    onManual: () => {
+      if (failed.step !== 'volumes') return fillByHand(book, failed);
+      book.withoutList = true;
+      follow(book, failed);
+    },
   }));
   if (isSignedOut) afterLogin = retry;
 }
@@ -348,31 +463,70 @@ function fillByHand(book, failed = {}) {
 }
 
 // ---- SERIES AND FORM ----
-function chooseSeries({ book, draft, suggested, texts, onCancel }) {
+const proposals = (book, draft) => formTexts(draft, matchPublisher(draft.publishers, book.series));
+
+/** `texts` and `base` are set when the form was already open, see the step `volumes`. */
+function chooseSeries({ book, draft, suggested, texts, base, onCancel }) {
+  const go = series => follow(book, { step: 'volumes', draft, series, texts, base });
   show(seriesScreen({
-    title: draft.title, suggested, search: text => searchSeries(book.series, text), onCancel,
-    onPick: series => openForm({ book, draft, texts, series }),
-    onNew: () => openForm({ book, draft, texts, series: null }),
+    title: draft.title, suggested, search: text => searchSeries(book.series, text), onCancel, onPick: go, onNew: () => go(null),
   }));
 }
 
-/** `series` is null for a new one. `matched`: recognised by its ISBN, so nobody confirmed it yet. */
-function openForm({ book, draft, texts, series, matched = false }) {
+/** `series` is null for a new one. `matched`: recognised by an ISBN, so nobody confirmed it yet. */
+function openForm({ book, draft, series, matched = false, texts: typed, base }) {
+  const fresh = proposals(book, draft);
+  const texts = typed ? mergeTexts(typed, base, fresh) : fresh;
   const known = series?.seriesIsbns ?? [];
   const form = formScreen({
     draft, series, matched, texts,
     rememberIsbns: draft.seriesIsbns.filter(isbn => !known.includes(isbn)),
     onCancel: startBook,
+    findSimilar: name => suggestSeries(book.series, name),
+    onUseSeries: (picked, current) => follow(book, { step: 'volumes', draft, series: picked, texts: current, base: fresh }),
+    onNumber: current => {
+      const number = parseVolumeNumber(current.volNumber);
+      if (number === null || number === draft.volume) return;
+      follow(book, { step: 'volumes', draft: withNumber(draft, number), series, matched, texts: current, base: fresh });
+    },
     onChangeSeries: current => chooseSeries({
       book, draft, suggested: suggestSeries(book.series, draft.title),
       // The ISBN pointed to another series, so it must not be stored in the new one by default.
-      texts: { ...current, remember: matched ? false : current.remember },
-      onCancel: () => openForm({ book, draft, texts: current, series, matched }),
+      texts: { ...current, remember: matched ? false : current.remember }, base: fresh,
+      onCancel: () => openForm({ book, draft, series, matched, texts: current, base: fresh }),
     }),
-    onSubmit: (current, shown) => submit({ book, draft, series, form, texts: current, shown }),
+    onSubmit: (current, shown) => { if (!signal.aborted) submit({ book, draft, series, matched, form, texts: current, base: fresh, shown }); },
   });
   const signal = show(form.element);
-  if (series) warnEarly(book, series, form, signal);
+}
+
+/** The volume is already stored: only its empty fields can be filled. */
+function openCompletion({ book, draft, series: scanned, matched, volume, otherIsbn, texts, base }) {
+  const series = seriesOf(book, volume) ?? scanned;
+  // What the owner has typed in the form, without the proposals that nobody touched.
+  const typed = texts && Object.fromEntries(['isbn', 'pages', 'heightMm'].filter(name => texts[name] !== base[name]).map(name => [name, texts[name]]));
+  const view = completionFields({ volume, series, draft, otherIsbn });
+  const screen = completeScreen({
+    volume, series, draft, view, otherIsbn, matched, texts: typed, rememberDefault: texts?.remember ?? true,
+    onNotThis: () => openForm({ book, draft, series, matched, texts, base }),
+    onSkip: () => (view.isComplete ? follow(book, { step: 'rest', draft, series }) : startBook()),
+    onSubmit: current => submitCompletion({ book, draft, series, volume, view, screen, texts: current }),
+  });
+  show(screen.element);
+}
+
+function offerRest({ series, rows, truncated }) {
+  const screen = restScreen({
+    series, rows, truncated, onSkip: startBook,
+    onSubmit: async picked => {
+      const done = await attempt(screen, () => (isTrial ? previewRows : saveRows)(picked));
+      if (!done) return;
+      if (isTrial) return showPlan({ tomy: done }, startBook);
+      report(done.length ? `Uzupełniono: ${series.name}, ${done.length} ${volumesWord(done.length)}.` : `${series.name}: wszystko było już zapisane.`, done.length);
+      startBook();
+    },
+  });
+  show(screen.element);
 }
 
 // ---- SAVING ----
@@ -385,19 +539,61 @@ function withTimeout(promise) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/** Fresh check. The volume from a save that went through without an answer is not a duplicate of itself. */
-async function findRepeated(book, series, values) {
-  const volumes = await fetchSeriesVolumes(series.id);
-  return findDuplicates(volumes.filter(v => v.id !== book.volumeId), values);
+/** Runs a save with the screen locked. After an error the screen stays as it was, with a message, and null is returned. */
+async function attempt(screen, work) {
+  screen.setBusy(true);
+  screen.setMessage(isTrial ? 'Sprawdzam…' : 'Zapisuję…');
+  try {
+    return await withTimeout(work());
+  } catch (error) {
+    console.error(error);
+    if (error.code === 'not-found') session.series = null; // a deleted series is still in the remembered list
+    screen.setBusy(false);
+    screen.setMessage(saveErrorMessage(error.code), true);
+    return null;
+  }
 }
 
-/** The warning right after the form opens. Only a convenience: submit checks again and reports errors. */
-async function warnEarly(book, series, form, signal) {
-  const repeated = await findRepeated(book, series, readFields(form.read()).values).catch(() => []);
-  if (!signal.aborted && repeated.length) form.setWarnings(repeated);
+/** The message shown above the next photo. `added`: how many volumes were saved. */
+function report(text, added = 1) {
+  session.count += added;
+  session.saved = { text, count: session.count };
 }
 
-async function submit({ book, draft, series, form, texts, shown }) {
+/** After a volume is saved: the remembered list follows the database, then the other volumes of the series are offered. */
+function finish(book, { draft, series, seriesUpdate, seriesIsbns, volumeId }) {
+  const current = { ...series, ...seriesUpdate };
+  if (!isTrial && session.series) session.series = [...session.series.filter(s => s.id !== series.id), current].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  rememberTitle(session.titles, draft, series.id);
+  follow(book, { step: 'rest', draft, series: current, seriesIsbns, volumeId });
+}
+
+/** Trial mode: the documents that would have been written. */
+const showPlan = (planned, onNext) => show(doneScreen({ text: 'Tryb próbny: nic nie zapisano.', planned, onNext }));
+
+async function submitCompletion({ book, draft, series, volume, view, screen, texts }) {
+  const { values, errors } = readFields(Object.fromEntries(view.fields.filter(f => f.name in texts).map(f => [f.name, texts[f.name]])));
+  screen.setErrors(errors);
+  screen.setMessage('');
+  if (Object.keys(errors).length) return;
+  const seriesIsbns = texts.remember ? view.seriesIsbns : [];
+  if (!seriesIsbns.length && Object.values(values).every(value => value === null)) {
+    screen.setMessage('Nie ma czego zapisać. Wpisz brakujące dane albo wybierz „Pomiń”.', true);
+    return;
+  }
+  const plan = await attempt(screen, () => (isTrial ? previewCompletion : saveCompletion)({ volumeId: volume.id, seriesId: series.id, draft, values, seriesIsbns }));
+  if (!plan) return;
+  const next = () => finish(book, { draft, series, seriesUpdate: plan.seriesUpdate, seriesIsbns, volumeId: volume.id });
+  if (isTrial) {
+    showPlan({ ...(plan.volumeUpdate && { zmianaWTomie: { id: volume.id, ...plan.volumeUpdate } }), ...(plan.seriesUpdate && { zmianaWSerii: { id: series.id, ...plan.seriesUpdate } }) }, next);
+    return;
+  }
+  const name = `${series.name} ${volume.volNumber}`, filled = describePatch(plan);
+  report(filled ? `Uzupełniono: ${name} (${filled}).` : `${name}: wszystko było już zapisane.`, filled ? 1 : 0);
+  next();
+}
+
+async function submit({ book, draft, series, matched, form, texts, base, shown }) {
   // A height the series already has is not in the form, so its remembered text does not count.
   const { heightMm, ...withoutHeight } = texts;
   const { values, errors } = readFields((series?.heightMm ?? null) === null ? texts : withoutHeight);
@@ -405,44 +601,38 @@ async function submit({ book, draft, series, form, texts, shown }) {
   form.setErrors(errors);
   form.setMessage('');
   if (Object.keys(errors).length) return;
+  const warnings = !series && suggestSeries(book.series, texts.name).length ? ['Nazwa jest podobna do serii, którą już masz.'] : [];
+  if (warnings.some(text => !shown.includes(text))) { form.setWarnings(warnings); return; }
 
-  form.setBusy(true);
-  form.setMessage(isTrial ? 'Sprawdzam…' : 'Zapisuję…');
   // Both IDs stay the same for this book, so a repeated save replaces the first one.
   book.volumeId ??= newId('volumes');
   if (!series) book.newSeriesId ??= newId('series');
-  try {
-    const repeated = series ? await withTimeout(findRepeated(book, series, values)) : [];
-    if (repeated.some(text => !shown.includes(text))) {
-      form.setBusy(false);
-      form.setMessage('');
-      form.setWarnings(repeated);
-      return;
-    }
-    const plan = await withTimeout((isTrial ? previewScan : saveScan)({
-      volumeId: book.volumeId, seriesId: series?.id ?? book.newSeriesId, isNewSeries: !series, order: nextOrder(book.series),
-      draft, texts, values, seriesIsbns: texts.remember ? draft.seriesIsbns : [],
-    }));
-    showDone(book, plan, series?.name ?? plan.newSeries.name);
-  } catch (error) {
-    console.error(error);
-    form.setBusy(false);
-    form.setMessage(saveErrorMessage(error.code), true);
-  }
-}
+  const request = {
+    volumeId: book.volumeId, seriesId: series?.id ?? book.newSeriesId, isNewSeries: !series, order: nextOrder(book.series),
+    draft, texts, values, seriesIsbns: texts.remember ? draft.seriesIsbns : [],
+  };
+  const typed = { ...draft, isbn: values.isbn, volume: values.volNumber };
+  const result = await attempt(form, async () => {
+    const found = await findStored(book, typed, series);
+    return found.kind === 'none' ? { plan: await (isTrial ? previewScan : saveScan)(request) } : { found };
+  });
+  if (!result) return;
+  if (result.found) { SCREENS[STORED_SCREEN[result.found.kind]](book, { draft: typed, series, matched, texts, base, ...result.found }); return; }
 
-function showDone(book, { volume, newSeries, seriesUpdate }, name) {
-  const stored = (newSeries ?? seriesUpdate)?.seriesIsbns ? ' ISBN serii zapamiętany.' : '';
-  show(doneScreen({
-    text: isTrial ? 'Tryb próbny: nic nie zapisano.'
-      : `${newSeries ? `Dodano nową serię „${name}” i jej tom ${volume.volNumber}.` : `Dodano tom ${volume.volNumber} do serii „${name}”.`}${stored}`,
-    planned: isTrial && {
+  const { volume, newSeries, seriesUpdate } = result.plan;
+  const current = series ?? { id: book.newSeriesId, ...newSeries };
+  const next = () => (isTrial && newSeries ? startBook() : finish(book, { draft, series: current, seriesUpdate, seriesIsbns: request.seriesIsbns, volumeId: book.volumeId }));
+  if (isTrial) {
+    showPlan({
       tom: { id: book.volumeId, ...volume },
       ...(newSeries && { nowaSeria: { id: book.newSeriesId, ...newSeries } }),
       ...(seriesUpdate && { zmianaWSerii: { id: volume.seriesId, ...seriesUpdate } }),
-    },
-    onNext: startBook,
-  }));
+    }, next);
+    return;
+  }
+  const stored = (newSeries ?? seriesUpdate)?.seriesIsbns ? ' ISBN serii zapamiętany.' : '';
+  report(`${newSeries ? 'Dodano nową serię i tom' : 'Dodano'}: ${current.name} ${volume.volNumber}.${stored}`);
+  next();
 }
 
 // ---- AUTH ----

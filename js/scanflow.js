@@ -231,6 +231,8 @@ const SAVE_MESSAGES = {
   'permission-denied': 'To konto nie może zapisywać. Zaloguj się na konto właściciela.',
   unauthenticated: 'Sesja wygasła. Wyloguj się i zaloguj ponownie, formularz zostanie.',
   'not-found': 'Tej serii nie ma już w bazie. Wybierz inną.',
+  'volume-not-found': 'Tego tomu nie ma już w bazie. Zeskanuj go jeszcze raz.',
+  'old-format': 'Ten tom ma w bazie stary format danych. Zapisz go najpierw w panelu.',
   timeout: `Serwer nie odpowiedział i nie wiem, czy tom się zapisał. ${REPEAT_IS_SAFE}`,
 };
 

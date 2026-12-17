@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  completionFields, completionPatch, findExisting, mergeTexts, rowPatch, seriesCompletion, seriesIsbnToAsk, withListed, withNumber,
+  completionFields, completionPatch, describePatch, findExisting, mergeTexts, rowPatch, seriesCompletion, seriesIsbnToAsk, withListed, withNumber, withStoredNumber,
 } from '../js/complete.js';
 import { newDraft } from '../js/scanflow.js';
 
@@ -39,6 +39,16 @@ test('findExisting: two volumes with one number, or one ISBN, are for the owner 
   assert.deepEqual(findExisting({ draft: draft(), volumes: two, byIsbn: [] }), { kind: 'several', volumes: two });
   assert.equal(findExisting({ draft: draft(), volumes: [], byIsbn: two }).kind, 'several');
   assert.equal(findExisting({ draft: draft(), volumes: two, byIsbn: [two[1]] }).volume.id, 'b');
+});
+
+test('withStoredNumber: a guessed or missing number gives way to the stored one', () => {
+  const number = d => withStoredNumber(d, vol({ volNumber: 7 })).volume;
+  assert.deepEqual([draft({ volume: null }), draft({ volumeSource: 'photo' }), draft(), draft({ volumeSource: 'manual' })].map(number), [7, 7, 22, 22]);
+});
+
+test('describePatch', () => {
+  assert.equal(describePatch({ volumeUpdate: { isbn: A, pages: 1, sources: {} }, seriesUpdate: { seriesIsbns: [SERIES] } }), 'ISBN, strony, ISBN serii');
+  assert.equal(describePatch({ volumeUpdate: null, seriesUpdate: null }), '');
 });
 
 test('seriesIsbnToAsk: only with a number and something missing, also with the ISBN stored in the series', () => {
