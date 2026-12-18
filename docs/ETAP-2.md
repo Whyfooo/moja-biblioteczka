@@ -1,6 +1,7 @@
 # Etap 2: model danych v2 i migracja (specyfikacja)
 
-**Status (16.12.2026):** kroki 1–9 zrobione, baza jest w v2. Zostaje faza C, nie wcześniej niż 23.12.2026. Wynik migracji: sekcja „Wynik fazy B”.
+**Status (16.12.2026):** kroki 1–9 zrobione, baza jest w v2. Wynik migracji: sekcja „Wynik fazy B”.
+**Faza C (18.12.2026):** zrobiona w kodzie (v1.14), czeka na push właściciela. Opis: sekcja „Wynik fazy C”.
 
 ## Kontekst
 
@@ -163,7 +164,20 @@ Migrację uruchomił właściciel.
 - Kopia sprzed migracji (do wycofania, zachować): `backup-2026-12-16-1933.json`.
 - Pierwsza kopia v2: `backup-2026-12-16-1939.json`, bez różnic względem bazy.
 
+## Wynik fazy C (18.12.2026, v1.14)
+
+Zrobiona przed 23.12 świadomie (decyzja właściciela): jest jedynym użytkownikiem, zamknął stare karty, a dry-run migracji pokazał 0 zmian, 719 dokumentów v2 (103 serie, 616 tomów) i 0 problemów.
+
+- **Strony czytają tylko v2.** Mapowanie v1→v2 i lista połówek są teraz w `scripts/lib/migration.mjs`, razem z testami.
+- **Skrypt migracji zostaje**, bo kopie sprzed 16.12.2026 są w v1. Po przywróceniu takiej kopii trzeba znowu uruchomić `migrate-v2.mjs`. Próba na `backup-2026-12-16-1933.json` po fazie C daje te same liczniki co w tabeli wyżej.
+- **Zabezpieczenie (`js/docversion.js`):** dokument bez `schemaVersion: 2` jest pomijany, strony pokazują ich liczbę, a panel listę. Dodawanie tomów do takiej serii i uzupełnianie jej danych kończy się odmową.
+- **Usunięte pozostałości:** `seriesGroups` (`js/seriespick.js`), stary `seriesScreen` (`js/scanview.js`), `js/deletefield.js` i `width: deleteField()`, klucz `width` w wyniku `parseBulkVolumes` (teraz `spineMm`), eksport `DEFAULT_SPINE_WIDTH`, nieużywane `findDuplicates`.
+
+**Po pushu:** odczekać 15 minut i odświeżyć strony (Ctrl+F5, na telefonie też). Wcześniej stary HTML z cache może trafić na nowy moduł i strona się nie wczyta. Danym to nie grozi.
+
 ## Przerwanie i wycofanie
+
+**Uwaga (od v1.14):** strony nie czytają już v1. Po wycofaniu do kopii sprzed migracji pomijają te dokumenty do ponownej migracji. Opis niżej dotyczy stanu z fazy A.
 
 **Migracja przerwana w połowie:**
 - Każda paczka zapisuje się w całości albo wcale, więc część dokumentów jest v1, a część v2. Strona działa normalnie, bo faza A czyta oba formaty.

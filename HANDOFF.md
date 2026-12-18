@@ -23,13 +23,13 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
-| Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
+| Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026, czeka na push właściciela.** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (188 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (192 testy `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -38,7 +38,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   w którym nic nie jest zatwierdzone. `--plan <plik> --apply` wykonuje tylko wpisy z `"approved": true`, z tymi samymi ID, w paczkach po 400 (do 400 zmian to jeden zapis).
   `--approve-updates` przy `--save-plan` zatwierdza od razu wszystkie zmiany pól (wycofanie migracji), ale nie tworzenie ani usuwanie.
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
-- Migracja do v2: `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
+- Migracja do v2 (zostaje na stałe: po przywróceniu kopii sprzed 16.12.2026 trzeba ją uruchomić znowu): `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
   `--apply` użyte raz na produkcji 16.12.2026 (711 zmian). Wynik: „Etap 2” niżej.
 - Worker: w `worker/` `npm install`, `npm test` (69 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
@@ -205,20 +205,17 @@ Specyfikacja, decyzje D1–D6 i lista połówek: `docs/ETAP-2.md`. Schemat: ARCH
 3. `node scripts/migrate-v2.mjs`: 711 zmian (mniej, jeśli coś edytowano po fazie A), 0 problemów. Zmian numeru 2, chyba że te tomy już zapisano w panelu.
 4. `node scripts/migrate-v2.mjs --apply`, potem ponowny dry-run (0 zmian) i `npm run backup`.
 
-**Przerwanie:** strona działa, bo czyta oba formaty. Nowy `npm run backup` i znowu `--apply`; skrypt weźmie tylko resztę.
+**Przerwanie:** do v1.13 strona działała, bo czytała oba formaty; od v1.14 pomija niezmigrowane. Nowy `npm run backup` i znowu `--apply`; skrypt weźmie tylko resztę.
 
 **Wycofanie** (`KOPIA` = `backups/backup-2026-12-16-1933.json`). Cofa też późniejsze edycje tych dokumentów, więc najpierw przejrzeć plan:
 1. `npm run backup`
 2. `node scripts/restore-diff.mjs --backup KOPIA --save-plan tmp/rollback.json --approve-updates`
 3. `node scripts/restore-diff.mjs --backup KOPIA --plan tmp/rollback.json`, a po sprawdzeniu to samo z `--apply`.
 
-Kod fazy A zostaje. **Nie wracać do v1.7, dopóki w bazie są dokumenty v2.**
+**Od v1.14 strony nie czytają v1**, więc po wycofaniu pomijają te dokumenty do ponownej migracji. **Nie wracać do v1.7, dopóki w bazie są dokumenty v2.**
 
 Decyzje techniczne:
-- Strony i skrypt używają tego samego mapowania (`js/schema.js`) z listą połówek, więc 6.5 i 7.5 są dobrze pokazane już przed migracją.
 - Pola liczbowe w panelu są tekstowe (`inputmode`). Pole `type="number"` potrafi oddać pusty tekst zamiast „12,5” i wartość po cichu by zniknęła.
-- `parseBulkVolumes` zwraca grubość nadal pod kluczem `width`, bo stary `admin.html` z cache może go czytać. Zmienić w fazie C.
-- `deleteField` jest w osobnym `js/deletefield.js` z powodu cache Pages (ARCHITECTURE, „Pułapki”).
 
 Sprawdzone: testy, próba migracji na kopii i dry-run na żywej bazie, panel i regały w Firefoksie na atrapie, `index.html` i `stats.html`
 na prawdziwej bazie (tylko odczyt). Zapis ze skryptu potwierdziła migracja 16.12.2026.
@@ -228,8 +225,17 @@ tomy 6.5 i 7.5, wykryte powtórzenie, odrzucony błędny ISBN. Seria TEST usuni�
 
 **Do zmierzenia przez właściciela (D5):** Wotakoi 1, Elden Ring 1, Ostatni Elf 1–2, Bocchi the Rock 1–2, Higehiro 1, 2 i 5, Oregairu 2.
 
-**Faza C, do usunięcia:** gałąź v1 i `HALF_VOLUMES` w `js/schema.js` (skrypt migracji z nich korzysta, więc usunąć go razem z testami),
-`width: deleteField()` w `admin.html`, `js/deletefield.js`, `DEFAULT_SPINE_WIDTH` jako eksport, klucz `width` w `parseBulkVolumes`.
+## Etap 2, faza C: koniec obsługi v1 na stronach (18.12.2026, v1.14)
+
+Zrobiona przed 23.12 decyzją właściciela. Lista usuniętych rzeczy: `docs/ETAP-2.md`, „Wynik fazy C”. Dane, Worker i zależności bez zmian.
+
+- **`migrate-v2.mjs` został** (wcześniejszy plan zakładał usunięcie), a mapowanie i lista połówek przeszły do `scripts/lib/migration.mjs`.
+- **Pomijać można tylko przy rysowaniu.** Dodawanie tomów do serii z dokumentem w innym formacie jest odmawiane, bo pominięty tom dałby duplikat.
+- **`fetchSeries` oddaje wszystkie serie**, a dzieli je `scan.html`, żeby zmiana nie wymagała nowego eksportu w starym pliku (cache Pages).
+- **Sumy „tomów” liczą też tomy v2 pominiętej serii**, tak samo jak dotąd tomy bez serii. Nie ma ich na regale.
+- **Sprawdzone:** testy Node; w Firefoksie na atrapie `c1.mjs` (dane v2 i mieszane, 4 strony) i `s1`–`s7.mjs`; próba migracji na kopii z 16.12 (711 zmian, 0 problemów); na prawdziwej bazie tylko odczyt bez logowania (`realc.mjs`): 103 serie, 616 tomów, nic nie pominięto.
+- **Niesprawdzone:** zapis z panelu i skanera na prawdziwej bazie w v1.14.
+- Stary scenariusz `t6.mjs` w `tmp/atrapa/` (faza A) opiera się na danych v1 i już nie pasuje.
 
 ## Etap 3: BN w Workerze i wiele ISBN-ów (16.12.2026)
 
@@ -343,7 +349,7 @@ Opis, decyzje właściciela, liczby i lista testów: `docs/ETAP-4C.md`. Format d
 
 - **`js/seriesrank.js`** (czysty): kolejność grup. **`js/volumeindex.js`**: numery i ISBN-y wszystkich tomów, czytane raz na sesję, tylko jako podpowiedź.
 - **Prefiks nie wystarczył:** wśród serii z `8434` Zew Nocy ma najstarszy ISBN. Na górę wynosi go numer tomu.
-- **Decyzje techniczne:** nowy krok `rank` czyta tomy przed listą serii, także po „Zmień” w formularzu. `seriesGroups` w `js/seriespick.js` zostaje tylko dla stron z cache Pages.
+- **Decyzje techniczne:** nowy krok `rank` czyta tomy przed listą serii, także po „Zmień” w formularzu. Stare `seriesGroups` usunięte w fazie C.
 - **Niezrobione:** `publisherByIsbn` nadal nie uczy się wydawcy z ISBN-ów tomów. Nowy prefiks spoza tabeli i tak działa w grupie „Ten sam prefiks ISBN”.
 - **Sprawdzone:** testy Node; w Firefoksie na atrapie `s1`–`s7.mjs` (`s7`: 37 serii, zapis i następny tom, błąd i zawieszenie odczytu) i na telefonie właściciela w trybie próbnym: Zew Nocy 20 pierwszy na liście,
   kolejność grup przy „Pałąc z tobą na tyłach sklepu”, uzupełnianie tomów bez zmian.
@@ -385,7 +391,7 @@ Opis, decyzje właściciela, liczby i lista testów: `docs/ETAP-4C.md`. Format d
 ## Co dalej (kolejność z AUDIT, sekcja 6)
 
 1. (opcjonalnie) ograniczyć `apiKey` do domeny w Google Cloud Console.
-2. Etap 2: sprawdzenie stron po migracji (lista w `docs/ETAP-2.md`), potem faza C, nie wcześniej niż 23.12.2026.
+2. Faza C: push właściciela, 15 minut przerwy, odświeżenie stron i krótkie sprawdzenie panelu oraz skanera.
 3. Oregairu: tom 10.5 jest w bazie od 17.12.2026 (kopia z 9:15), ale bez okładki (`covers/oregairu_105` czeka). Tomu 14.5 w tej kopii nie ma.
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
@@ -468,4 +474,8 @@ Opis, decyzje właściciela, liczby i lista testów: `docs/ETAP-4C.md`. Format d
 | `0c6fa3c` | 18.12.2026 | 4c: `js/seriesrank.js` z testami |
 | `bcbe806` | 18.12.2026 | 4c: odczyt tomów raz na sesję, nowa kolejność w skanerze |
 | `d031a77` | 18.12.2026 | 4c: v1.13, dokumenty |
-| (ten commit) | 18.12.2026 | Wyniki testów v1.13, etap 4c zamknięty |
+| `3cbcae1` | 18.12.2026 | Wyniki testów v1.13, etap 4c zamknięty |
+| `7afbfb6` | 18.12.2026 | 2C: strony pomijają dokumenty w innym formacie (`js/docversion.js`) |
+| `0aff130` | 18.12.2026 | 2C: mapowanie v1 tylko w skrypcie migracji |
+| `d5a8564` | 18.12.2026 | 2C: usunięte pozostałości, v1.14 |
+| (ten commit) | 18.12.2026 | Dokumenty po fazie C |

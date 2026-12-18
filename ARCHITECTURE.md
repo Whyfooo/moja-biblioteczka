@@ -14,17 +14,17 @@ Stan na 18.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/common.js` | Escapowanie, `safeCoverUrl`, `safeColor`, grubości grzbietu, `docsToArray`. Bez importów, DOM i sieci, żeby dało się testować w Node. |
 | `js/firebase.js` | Inicjalizacja aplikacji i Firestore (`app`, `db`), funkcje Firestore z CDN. |
 | `js/auth.js` | `auth` i funkcje logowania. Osobno, bo `stats.html` nie potrzebuje Auth. |
-| `js/schema.js` | Model danych v2: mapowanie v1→v2 (`volumeToV2`, `seriesToV2`), lista połówek, nowe dokumenty, `sources`. Bez importów, używa go też migracja. |
+| `js/schema.js` | Model danych v2: nowe dokumenty (`newVolume`, `newSeries`), `sources`. Bez importów, używa go też migracja. |
+| `js/docversion.js` | Czyste: zabezpieczenie przed dokumentami w innym formacie (`splitByVersion`, `requireCurrent`, teksty komunikatów). |
 | `js/inputs.js` | Parsery pól panelu: grubość, wymiary, strony, ISBN. `null` = puste, `undefined` = błąd. Bez importów. |
-| `js/deletefield.js` | `deleteField` z CDN, osobno z powodu cache Pages. Do usunięcia w fazie C. |
 | `js/volumes.js` | Numery tomów: parsowanie wpisu zbiorczego i pola pojedynczego (także 6.5), duplikaty, zapis zakresów, odmiana „tom”. |
 | `js/shelves.js` | Kolejność serii: `moveSeries` (przeciąganie), `nextOrder`, `parseOrder`. Bez importów. |
 | `js/scanflow.js` | Skaner, czysta logika: sprawdzanie odpowiedzi, następny krok, `ScanError` i wszystkie komunikaty błędów. |
 | `js/openlibrary.js`, `js/seriesmatch.js` | Czyste: odczyt odpowiedzi Open Library; dopasowanie serii po ISBN i nazwie, wyszukiwanie, zapis wydawcy. |
-| `js/seriespick.js`, `js/publishers.js` | Czyste: ręczny wybór serii. Czy katalog podaje inną serię (`isOtherSeries`); `seriesGroups` zostaje tylko dla stron z cache Pages; wydawca po prefiksie ISBN (`publisherByIsbn`, tabela prefiksów policzona w BN). |
+| `js/seriespick.js`, `js/publishers.js` | Czyste: ręczny wybór serii. Czy katalog podaje inną serię (`isOtherSeries`); wydawca po prefiksie ISBN (`publisherByIsbn`, tabela prefiksów policzona w BN). |
 | `js/seriesrank.js` | Czyste: grupy na górze listy serii (`rankSeries`): kolejny tom, podobne, z sesji, ten sam prefiks ISBN, wydawca. |
 | `js/volumeindex.js` | Numery i ISBN-y wszystkich tomów, czytane raz na sesję, z limitem czekania 3 s. Tylko do kolejności listy serii. |
-| `js/seriesview.js` | Ekrany wyboru serii: lista z grupami i pytanie przy niezgodnej serii. Stary `seriesScreen` w `js/scanview.js` zostaje tylko dla stron z cache Pages. |
+| `js/seriesview.js` | Ekrany wyboru serii: lista z grupami i pytanie przy niezgodnej serii. |
 | `js/scandoc.js` | Czyste: pola formularza skanera → dokumenty v2 i plan zapisu (`planSave`). |
 | `js/scanview.js` | Ekrany skanera: dane i funkcje na wejściu, element DOM na wyjściu. Tylko `textContent`. |
 | `js/photo.js` | Zmniejszanie zdjęcia przez `<img>` i canvas, kamera. |
@@ -37,12 +37,12 @@ Stan na 18.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
 | `scripts/restore-diff.mjs` | Porównanie bazy z kopią i przywracanie zatwierdzonych różnic. Czysta logika w `scripts/lib/diff.mjs`. |
-| `scripts/migrate-v2.mjs` | Migracja bazy do v2, domyślnie dry-run. Czysta logika w `scripts/lib/migration.mjs`. |
+| `scripts/migrate-v2.mjs` | Migracja v1→v2, domyślnie dry-run. Czysta logika, mapowanie i lista połówek w `scripts/lib/migration.mjs`. **Nie usuwać:** bez niej kopii sprzed 16.12.2026 nie da się użyć ze stroną. |
 | `scripts/lib/backups.mjs`, `scripts/lib/firestore.mjs` | Wspólne dla skryptów: nazwy i odczyt kopii; odczyt kolekcji, zapis zmian w paczkach (`writeChanges`) i logowanie właściciela w terminalu. |
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |
@@ -55,7 +55,7 @@ jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym
 ## Przepływ danych (`index.html`)
 
 1. Init Firebase, rejestracja `onAuthStateChanged`.
-2. `loadData()`: dwa `getDocs` czytają całe kolekcje: `series` z `orderBy('order')` i `volumes` z `orderBy('seriesId')`. Brak cache.
+2. `loadData()`: dwa `getDocs` czytają całe kolekcje: `series` z `orderBy('order')` i `volumes` z `orderBy('seriesId')`. Brak cache. Dokumenty w innym formacie odpadają (`splitByVersion`), a pasek mówi, ile ich było.
 3. Serie są przydzielane do regałów według `bookcase`. Seria bez `bookcase` trafia w pamięci do najmniej zapełnionego regału (bez zapisu).
 4. `renderAll()` czyści DOM i pakuje tomy po kolei na 6 półek każdego regału z limitem `SHELF_W = 724` px. Szerokość tomu to `spineMm` (albo domyślnie 9 dla mangi i 13 dla light novel) plus 1 px odstępu.
 5. Po zalogowaniu `isAdmin = !!user` i ponowne rysowanie z drag & drop.
@@ -164,9 +164,13 @@ Każda wartość z bazy, formularza lub zewnętrznego API jest niezaufana. Zabez
 
 ## Model danych (Firestore), wersja 2
 
-**Baza jest w v2 od 16.12.2026.** Do fazy C strony nadal mapują dokumenty po odczycie (`seriesToV2`, `volumeToV2`), więc reszta kodu zna tylko v2
-(`index.html` mapuje tylko tomy, a `stats.html` nic, bo nie używają innych zmienionych pól).
-W v1 (kopie sprzed migracji) grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowych pól, a tomy 6.5 i 7.5 są zapisane jako 65 i 75.
+**Baza jest w v2 od 16.12.2026, a strony od v1.14 czytają tylko v2.** Dokument bez `schemaVersion: 2` (liczba, dokładnie 2) jest traktowany tak:
+- strony go nie rysują i mówią, ile dokumentów pominęły; panel pokazuje ich listę, bez przycisków edycji;
+- zapis, który od niego zależy, kończy się odmową (`requireCurrent`, kod `old-format`): dodawanie tomów do takiej serii w panelu i w skanerze, uzupełnianie, dopisywanie danych do serii;
+- usuwanie serii liczy tomy w każdym formacie, żeby nie powstały sieroty.
+
+**Przywrócenie kopii sprzed 16.12.2026 (v1):** `restore-diff.mjs`, potem `npm run backup` i `migrate-v2.mjs --apply`. Do końca migracji strony pomijają dokumenty v1.
+W v1 grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowych pól, a tomy 6.5 i 7.5 są zapisane jako 65 i 75.
 
 **`series/{autoId}`**
 
@@ -218,11 +222,12 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - `schemaVersion: 2` zapisywać tylko z kompletem pól v2 i bez starego `width`, bo migracja pomija takie dokumenty.
   Zapisy częściowe („przeczytane”, przeciąganie) nie zmieniają wersji.
 - Wysokość z BN trafia do serii i tylko wtedy, gdy seria jej nie ma. Wymiar w tomie wygrywa z wymiarem serii.
-- Tomy połówkowe poprawia tylko jawna lista `HALF_VOLUMES`, nigdy reguła. Bleach 71 jest prawdziwy.
+- Przy migracji tomy połówkowe poprawia tylko jawna lista `HALF_VOLUMES` (`scripts/lib/migration.mjs`), nigdy reguła. Bleach 71 jest prawdziwy.
 - Indeks `volumes: seriesId ↑, volNumber ↑` musi istnieć, inaczej zakładka „Tomy” w adminie nie wczyta się.
+- Dokumentów w innym formacie nie wolno po cichu pomijać tam, gdzie wynik decyduje o zapisie. Do rysowania `splitByVersion`, przed zapisem `requireCurrent`.
 - Seria z tomami nie może zostać usunięta. Panel sprawdza to świeżym odczytem przez `js/serverdata.js`, nie listą w pamięci.
 - Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
-- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js`, `js/volumeindex.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
+- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js` i `js/volumeindex.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
 - Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki
@@ -231,7 +236,7 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - `createImageBitmap(plik)` w Firefoksie 162 odrzuca JPEG-i zaczynające się od EXIF, czyli typowe zdjęcia z telefonu. Dlatego `js/photo.js` używa `<img>`.
 - Push na `main` od razu zmienia żywą stronę (GitHub Pages, bez builda i bez etapu pośredniego).
 - Pages trzyma pliki w cache 10 minut, więc nowy HTML może trafić na stary moduł z `js/`. Brak eksportu zatrzymuje całą stronę,
-  dlatego nie usuwać ani nie przemianowywać eksportów, a gdy HTML wymaga nowego, zmienić adres importu (np. `?v=2`).
+  dlatego nie usuwać ani nie przemianowywać eksportów (wyjątek: faza C, świadomie, po niej trzeba odczekać 15 minut), a gdy HTML wymaga nowego, zmienić adres importu (np. `?v=2`).
   Wszystkie importy danego pliku muszą mieć wtedy ten sam adres, inaczej moduł załaduje się dwa razy.
   Strażnik w `test/pages.test.mjs` nie przepuszcza dziś `?v=`, więc trzeba go wtedy poprawić.
 - Strona nie działa otwarta z dysku (`file://`), bo przeglądarka blokuje importy. Potrzebny lokalny serwer.
