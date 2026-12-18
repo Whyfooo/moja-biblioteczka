@@ -20,7 +20,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
 | Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
-| Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **kod gotowy lokalnie 18.12.2026**, czeka na deploy Workera, push i test na telefonie (lista w `docs/ETAP-4B.md`) |
+| Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -326,7 +326,9 @@ i 21 pozostałych tomów (18 z ISBN-em).
 - **Numer wpisany ręcznie** omija Mistrala po kodzie z podglądu i po wpisanym ISBN-ie. Po zdjęciu tyłu Mistral nadal czyta numery obok kodu (`needsPrintedNumbers`), bo ISBN serii z okładki wskazuje serię bez pytania.
 - Pole `author` zwraca Worker, strona go nie używa, więc kolejność deployu i pushu jest dowolna.
 - Sprawdzone: testy Node (strona i Worker), `typecheck`, wszystkie scenariusze w Firefoksie na atrapie (`s1`–`s6.mjs`, można równolegle z różnymi `PORT` i `BIDI_PORT`).
-  **Nowego promptu nie sprawdzono na prawdziwym Mistralu.**
+- **Test na telefonie (18.12.2026, tryb próbny):** ostrzeżenie ERASED → „Seraph of the End” działa, ISBN serii odznaczony. Nowość Zew Nocy 20 przeszła z kodem z podglądu i numerem wpisanym ręcznie,
+  ale serii trzeba było szukać: prefiks `8434` wskazał Studio JG, a „Zew Nocy” jest ostatni z 36 serii tej grupy.
+- **Mistral zawodzi przy stylizowanych przodach** (Chainsaw Man, polski Zew Nocy 20) także z nowym promptem. Głównym sposobem dla nowości zostaje numer tomu wpisany ręcznie.
 
 **Nie zgłoszono wyniku:** ostrzeżenie przy nowej serii „Tokyo Ghul”, tryb samolotowy, odległość przy ramce.
 
@@ -347,6 +349,10 @@ i 21 pozostałych tomów (18 z ISBN-em).
   - **Tomy, które już są w bazie (wymaganie właściciela):** zdjęcie grzbietu musi dać się dodać i podmienić bez usuwania i ponownego dodawania danych:
     przez skan istniejącego tomu (opcja „Uzupełnij ten tom”, połączona z etapem 4b) oraz z poziomu panelu lub popupu tomu.
 - **Czytanie kodów w Firefoksie:** tam nie ma `BarcodeDetector`; ewentualnie ZXing w przypiętej wersji skopiowanej do repo. W Chrome na Androidzie kod jest od etapu 4b, a od v1.11 czyta z wycinka obrazu.
+- **Drobne ulepszenie skanera (właściciel, 18.12.2026):** `publisherByIsbn` uczy się prefiksów także z ISBN-ów tomów w bazie, nie tylko z `seriesIsbns` i tabeli,
+  a seria, której tom ma ten sam prefiks, trafia do grupy „Z tej serii / wydawcy”.
+  - Takie serie powinny stać przed resztą wydawcy. Samo rozpoznanie wydawcy nie wystarczy: Zew Nocy 19 ma w bazie `9788384340196`, więc „Zew Nocy” wyszedłby na górę zamiast na 36. miejsce.
+  - Skaner czyta dziś tylko serie, więc potrzebny będzie odczyt ISBN-ów tomów (raz na sesję).
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
 - **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
   a pole „Kolejność” prawie nic nie zmienia (właściciel, 15.12.2026).
@@ -375,7 +381,7 @@ i 21 pozostałych tomów (18 z ISBN-em).
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Etap 4b: test v1.12 na telefonie, zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+7. Zbieranie stron skanerem (etap 4b zamknięty), potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
 
 ## Commity
 
@@ -448,4 +454,5 @@ i 21 pozostałych tomów (18 z ISBN-em).
 | `e664232` | 18.12.2026 | 4b: pytanie przy niezgodnej serii |
 | `6f506d0` | 18.12.2026 | Worker: pole `author`, tytuł bez autora i reklam |
 | `3e12387` | 18.12.2026 | 4b: nowości: numer ręcznie, serie z sesji i wydawcy na górze |
-| (ten commit) | 18.12.2026 | 4b: v1.12, dokumenty |
+| `a3ac38b` | 18.12.2026 | 4b: v1.12, dokumenty |
+| (ten commit) | 18.12.2026 | Wyniki testów v1.12, etap 4b zamknięty |

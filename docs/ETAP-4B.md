@@ -1,6 +1,6 @@
 # Etap 4b: uzupełnianie tomów z bazy i tom po ISBN-ie serii
 
-**Status (18.12.2026):** wdrożony i przetestowany na telefonie. Kod kreskowy z podglądu i ze zdjęcia czyta się sam od v1.11. Ulepszenia po tych testach: v1.12, opis na końcu.
+**Status (18.12.2026): etap zamknięty.** Wdrożony i przetestowany na telefonie, ostatnia wersja v1.12. Kod kreskowy z podglądu i ze zdjęcia czyta się sam od v1.11.
 
 ## Kontekst
 
@@ -229,6 +229,20 @@ Decyzje właściciela są oznaczone (W).
 | 6 | przód najnowszego Zewu Nocy | tytuł „Zew Nocy” albo brak tytułu, nie „New Game!” |
 | 7 | najnowszy Zew Nocy: kod z podglądu, numer wpisany ręcznie | grupa „Wydawca: Studio JG” na górze, seria jednym stuknięciem, bez Mistrala |
 | 8 | po nim drugi nieznany tom | „Zew Nocy” w grupie „Z tej sesji” |
+
+**Wyniki testów v1.12 (18.12.2026, telefon, tryb próbny, zgłoszone przez właściciela):**
+
+| Test | Wynik |
+|---|---|
+| ERASED z wybranym „Seraph of the End” | działa: ostrzeżenie jest, „Zapamiętaj ISBN serii” odznaczone |
+| Nowość, Zew Nocy 20: kod z podglądu, BN nie zna, numer wpisany ręcznie | działa do końca, razem z krokiem zapisu |
+| Ta sama nowość: seria jednym stuknięciem | **nie:** serii trzeba było szukać ręcznie |
+| Przód okładki przez Mistrala | **zawodzi przy stylizowanych okładkach** (Chainsaw Man, polski Zew Nocy 20) |
+
+- **Dlaczego serii trzeba było szukać:** prefiks `978-83-8434` jest w tabeli i wskazuje Studio JG (sprawdzone na wypchniętym kodzie i kopii z 18.12.2026, 17:37).
+  Grupa „Wydawca: Studio JG” ma jednak 36 serii alfabetycznie, a „Zew Nocy” jest w niej ostatni. Ulepszenie na później: HANDOFF, „Propozycje”.
+- **Wniosek:** przy nowościach głównym sposobem zostaje wpisanie numeru tomu, a zdjęcie przodu jest tylko pomocą.
+- Nie zgłoszono wyniku punktów 3, 4 i 8 z listy powyżej.
 
 ## Kroki i commity
 
