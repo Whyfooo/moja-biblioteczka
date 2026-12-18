@@ -63,10 +63,10 @@ test("size and type limits", async () => {
 test("success returns the validated result", async () => {
   const r = await handle(req(), env, {
     verify: allow,
-    fetchImpl: mistralReply(JSON.stringify({ title: "Bleach", volume: 71, publisher: null, isbns: ["9788374716710"], barcodeIsbn: null, confidence: 0.8 })),
+    fetchImpl: mistralReply(JSON.stringify({ author: "Tite Kubo", title: "Bleach", volume: 71, publisher: null, isbns: ["9788374716710"], barcodeIsbn: null, confidence: 0.8 })),
   });
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { title: "Bleach", volume: 71, publisher: null, isbns: ["9788374716710"], isbnsRead: 1, barcodeIsbn: null, confidence: 0.8 });
+  assert.deepEqual(await r.json(), { author: "Tite Kubo", title: "Bleach", volume: 71, publisher: null, isbns: ["9788374716710"], isbnsRead: 1, barcodeIsbn: null, confidence: 0.8 });
 });
 
 test("Mistral errors and garbage → 502 with a generic message", async () => {

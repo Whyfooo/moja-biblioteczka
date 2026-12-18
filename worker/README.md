@@ -26,6 +26,7 @@ Wspólne: nagłówek `Authorization: Bearer <Firebase ID token właściciela>`, 
 | Pole | Znaczenie |
 |---|---|
 | `title`, `publisher` | tekst albo `null` |
+| `author` | autor i rysownik po przecinku albo `null`. Gdy model poda autora także jako tytuł, `title` to `null` |
 | `volume` | liczba, także połówka (10.5), albo `null` |
 | `isbns` | wszystkie poprawne ISBN-y ze zdjęcia: 13 cyfr, bez powtórzeń, najwyżej 5. Tylko prefiks 978/979, ISBN-10 jest zamieniany na 13 |
 | `isbnsRead` | ile różnych numerów odczytał model, razem z błędnymi („odczytano 3, poprawne 2”) |

@@ -1,6 +1,7 @@
 import { cleanIsbn, compactIsbn, MAX_ISBNS } from "./isbn.ts";
 
 export interface ScanResult {
+  author: string | null;
   title: string | null;
   volume: number | null;
   publisher: string | null;
@@ -20,6 +21,16 @@ function cleanText(value: unknown): string | null {
   const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (!text || text.length > MAX_TEXT) return null;
   return text;
+}
+
+const nameWords = (value: string): string[] =>
+  value.normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/gi, "l").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** The model sometimes gives the author as the title. Also one of several authors, and "Fujimoto Tatsuki" for "Tatsuki Fujimoto". */
+function isAuthor(title: string, author: string | null): boolean {
+  const key = (value: string) => nameWords(value).sort().join(" ");
+  const name = key(title);
+  return author !== null && name !== "" && [author, ...author.split(/[,;/&]/)].some((a) => key(a) === name);
 }
 
 /** Volume number: positive, at most one decimal place (10.5 is a valid half volume). */
@@ -71,8 +82,11 @@ export function parseScanResult(raw: unknown): ScanResult | null {
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
   const o = data as Record<string, unknown>;
+  const author = cleanText(o.author);
+  const title = cleanText(o.title);
   return {
-    title: cleanText(o.title),
+    author,
+    title: title !== null && isAuthor(title, author) ? null : title,
     volume: cleanVolume(o.volume),
     publisher: cleanText(o.publisher),
     ...cleanIsbns(o.isbns, o.barcodeIsbn),

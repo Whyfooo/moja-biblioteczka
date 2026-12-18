@@ -8,7 +8,12 @@ const TIMEOUT_MS = 30_000;
 const PROMPT = `You read photos of manga and light novel books (front cover, spine or back cover).
 Editions are usually Polish or English. Read only what is actually visible; never guess.
 Return a JSON object with:
-- "title": the series title as printed (without the volume number), or null.
+- "author": the names of the author and the artist as printed, separated by commas, or null.
+- "title": the title of this book's series as printed (without the volume number), or null. On a front cover it is the main
+  logo, usually the largest text. A person's name is never the title: names of the author and the artist go to "author",
+  even when they are large or at the top. Ignore every other title on the cover: advertisements, stickers, wrap-around
+  bands, "from the author of ..." lines, announcements of other series, anime or games, and the name of the publisher's line.
+  If you can read only a person's name, or cannot tell which title belongs to this book, return null.
 - "volume": the volume number as a number, or null. Half volumes such as "10.5" must be returned as 10.5.
 - "publisher": the publisher name as printed (logo text counts), or null.
 - "isbns": an array with every ISBN visible in the photo (empty if none). There can be several: the ISBN of the
@@ -23,6 +28,7 @@ Use null for anything that is not clearly readable.`;
 const SCHEMA = {
   type: "object",
   properties: {
+    author: { type: ["string", "null"] },
     title: { type: ["string", "null"] },
     volume: { type: ["number", "null"] },
     publisher: { type: ["string", "null"] },
@@ -30,7 +36,7 @@ const SCHEMA = {
     barcodeIsbn: { type: ["string", "null"] },
     confidence: { type: ["number", "null"] },
   },
-  required: ["title", "volume", "publisher", "isbns", "barcodeIsbn", "confidence"],
+  required: ["author", "title", "volume", "publisher", "isbns", "barcodeIsbn", "confidence"],
   additionalProperties: false,
 };
 

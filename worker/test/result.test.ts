@@ -6,7 +6,7 @@ test("valid answer passes through, half volumes kept", () => {
   const r = parseScanResult(
     JSON.stringify({ title: "Oregairu", volume: 10.5, publisher: "Yen On", isbns: ["978-0-316-31229-5"], barcodeIsbn: null, confidence: 0.9 }),
   );
-  assert.deepEqual(r, { title: "Oregairu", volume: 10.5, publisher: "Yen On", isbns: ["9780316312295"], isbnsRead: 1, barcodeIsbn: null, confidence: 0.9 });
+  assert.deepEqual(r, { author: null, title: "Oregairu", volume: 10.5, publisher: "Yen On", isbns: ["9780316312295"], isbnsRead: 1, barcodeIsbn: null, confidence: 0.9 });
 });
 
 test("non-JSON or non-object answers are rejected", () => {
@@ -20,7 +20,7 @@ test("bad fields become null, extra fields dropped", () => {
   const r = parseScanResult(
     JSON.stringify({ title: "  ", volume: -3, publisher: 42, isbns: "1234567890123", barcodeIsbn: 5, confidence: "high", evil: "<script>" }),
   );
-  assert.deepEqual(r, { title: null, volume: null, publisher: null, isbns: [], isbnsRead: 0, barcodeIsbn: null, confidence: null });
+  assert.deepEqual(r, { author: null, title: null, volume: null, publisher: null, isbns: [], isbnsRead: 0, barcodeIsbn: null, confidence: null });
 });
 
 test("volume: strings and commas accepted, odd fractions rejected", () => {
@@ -35,6 +35,21 @@ test("volume: strings and commas accepted, odd fractions rejected", () => {
 test("confidence is clamped to 0..1", () => {
   assert.equal(parseScanResult(JSON.stringify({ confidence: 1.7 }))?.confidence, 1);
   assert.equal(parseScanResult(JSON.stringify({ confidence: -1 }))?.confidence, 0);
+});
+
+test("the author is never the title", () => {
+  const read = (title: unknown, author: unknown) => {
+    const r = parseScanResult(JSON.stringify({ title, author }));
+    return [r?.title, r?.author];
+  };
+  assert.deepEqual(read("Chainsaw Man", "Tatsuki Fujimoto"), ["Chainsaw Man", "Tatsuki Fujimoto"]);
+  assert.deepEqual(read("Tatsuki Fujimoto", "Tatsuki Fujimoto"), [null, "Tatsuki Fujimoto"]);
+  assert.deepEqual(read("FUJIMOTO TATSUKI", "Tatsuki Fujimoto"), [null, "Tatsuki Fujimoto"]);
+  assert.deepEqual(read("Yūki Tabata", "Johnny Onda, Yuki Tabata"), [null, "Johnny Onda, Yuki Tabata"]);
+  assert.deepEqual(read("Tatsuki Fujimoto", null), ["Tatsuki Fujimoto", null]);
+  assert.deepEqual(read("呪術廻戦", "芥見下々"), ["呪術廻戦", "芥見下々"]);
+  assert.deepEqual(read("!!!", "???"), ["!!!", "???"]);
+  assert.deepEqual(read("Lorem", 7), ["Lorem", null]);
 });
 
 test("text is trimmed, control chars removed, overlong text dropped", () => {
