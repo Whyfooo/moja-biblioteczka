@@ -52,6 +52,18 @@ export function suggestSeries(series, title, limit = 3) {
     .map(({ s }) => s);
 }
 
+const containsWords = (longer, shorter) => compact(shorter).length >= 4 && ` ${normalizeName(longer)} `.includes(` ${normalizeName(shorter)} `);
+
+// In short names a few common letter pairs mean nothing: "Seraph" and "Erased" score 0.6.
+const isAlike = (a, b) => similarity(a, b) >= (Math.min(compact(a).length, compact(b).length) < 10 ? 0.7 : MIN_SIMILARITY);
+
+/** The catalogue clearly names another series than `series` (null = a new one). A title read from a photo proves nothing. */
+export function isOtherSeries(draft, series) {
+  if (!series || !['bn', 'openlibrary'].includes(draft.titleSource) || !normalizeName(draft.title)) return false;
+  return [series.name, series.shortName].every(name =>
+    !isAlike(name, draft.title) && !containsWords(name, draft.title) && !containsWords(draft.title, name));
+}
+
 /** Series whose name, short name or publisher contains every typed word, names starting with the text first. */
 export function searchSeries(series, text) {
   const typed = words(text);
@@ -86,9 +98,12 @@ export function matchPublisher(names, series) {
 // ---- MEMORY OF ONE SESSION ----
 const titleKey = draft => `${normalizeName(draft.title)}|${normalizeName(draft.publishers[0])}`;
 
-/** Remembers which series the owner chose for the title from the catalogue. `memory` is a Map that lives as long as the page. */
+/**
+ * Remembers which series the owner chose for the title from the catalogue. `memory` is a Map that lives as long as the page.
+ * A title read from a photo is skipped: it may be the author or an advertisement, so it would lead other books to this series.
+ */
 export function rememberTitle(memory, draft, seriesId) {
-  if (normalizeName(draft.title)) memory.set(titleKey(draft), seriesId);
+  if (draft.titleSource !== 'photo' && normalizeName(draft.title)) memory.set(titleKey(draft), seriesId);
 }
 
 /** The series chosen before for the same title, or null. Also null when another series fits the title as well (Toradora: manga and novel). */

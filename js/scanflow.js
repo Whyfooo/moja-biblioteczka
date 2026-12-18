@@ -4,12 +4,12 @@ import { parseIsbn } from './inputs.js';
 
 /**
  * What is known about the scanned volume. `source` ('bn', 'openlibrary' or null) is the origin of pages and heightMm,
- * `volumeSource` ('bn', 'openlibrary', 'photo' or null) of the volume number. `seriesIsbns` belong to the whole series,
+ * `volumeSource` and `titleSource` ('bn', 'openlibrary', 'photo' or null) of the volume number and the title. `seriesIsbns` belong to the whole series,
  * `unclearIsbns` are numbers from the same record that still have to be checked.
  */
 export function newDraft(values = {}) {
   return {
-    isbn: null, source: null, title: null, volume: null, volumeSource: null, volumeTitle: null, publishers: [],
+    isbn: null, source: null, title: null, titleSource: null, volume: null, volumeSource: null, volumeTitle: null, publishers: [],
     pages: null, heightMm: null, seriesIsbns: [], unclearIsbns: [], ...values,
   };
 }
@@ -42,6 +42,7 @@ export function withPhoto(draft, scan) {
   return {
     ...draft,
     title: draft.title ?? scan.title,
+    titleSource: draft.title === null && scan.title !== null ? 'photo' : draft.titleSource,
     volume: useVolume ? scan.volume : draft.volume,
     volumeSource: useVolume ? 'photo' : draft.volumeSource,
     publishers: draft.publishers.length || !scan.publisher ? draft.publishers : [scan.publisher],
@@ -94,7 +95,7 @@ function bnDraft(result, results) {
     ? result.related.filter(r => r.series || printed.includes(r.isbn)).map(r => r.isbn)
     : printed;
   return newDraft({
-    isbn: result.isbn, source: 'bn', title: result.series, volumeTitle: result.volumeTitle,
+    isbn: result.isbn, source: 'bn', title: result.series, titleSource: result.series && 'bn', volumeTitle: result.volumeTitle,
     volume: result.volume, volumeSource: result.volume === null ? null : 'bn',
     publishers: result.publisher ? [result.publisher] : [], pages: result.pages, heightMm: result.heightMm,
     seriesIsbns, unclearIsbns: inRecord.filter(i => !seriesIsbns.includes(i)),
@@ -122,7 +123,7 @@ export function afterLookup({ chosen, results }, barcodeIsbn = null) {
     step: 'front',
     draft: newDraft({
       isbn: own.length === 1 ? own[0] : own.find(i => i === barcodeIsbn) ?? null,
-      title: series[0].series, publishers: series[0].publisher ? [series[0].publisher] : [],
+      title: series[0].series, titleSource: series[0].series && 'bn', publishers: series[0].publisher ? [series[0].publisher] : [],
       seriesIsbns: unique(series.flatMap(r => (r.kind === 'series' ? [r.isbn] : r.related.filter(i => i.series).map(i => i.isbn)))),
     }),
   };
@@ -147,7 +148,7 @@ export function readPortion(raw) {
 /** Next step after Open Library answered. `books` come from parseOpenLibrary. */
 export function afterOpenLibrary(isbns, books, barcodeIsbn = null) {
   const drafts = books.map(book => newDraft({
-    isbn: book.isbn, source: 'openlibrary', title: book.title, publishers: book.publishers, pages: book.pages,
+    isbn: book.isbn, source: 'openlibrary', title: book.title, titleSource: 'openlibrary', publishers: book.publishers, pages: book.pages,
     volume: book.volume, volumeSource: book.volume === null ? null : 'openlibrary',
   }));
   if (drafts.length === 1) return { step: 'form', draft: drafts[0] };
@@ -176,6 +177,7 @@ export function keepKnown(known, draft) {
     ...draft,
     isbn: draft.isbn ?? known.isbn,
     title: draft.title ?? known.title,
+    titleSource: (draft.title === null ? known : draft).titleSource,
     publishers: draft.publishers.length ? draft.publishers : known.publishers,
     seriesIsbns,
     unclearIsbns: draft.unclearIsbns.filter(i => !seriesIsbns.includes(i)),

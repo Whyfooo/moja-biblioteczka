@@ -177,8 +177,8 @@ import {
   ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, frontNote, keepKnown, needsNumber, newDraft, saveErrorMessage, withCheckedIsbns, withPhoto,
 } from "./js/scanflow.js";
 import { fetchSeries, newId, previewScan, saveScan } from "./js/scansave.js";
-import { busyScreen, doneScreen, errorScreen, formScreen, liveScreen, photoScreen, pickScreen, seriesScreen } from "./js/scanview.js";
-import { matchPublisher, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
+import { busyScreen, doneScreen, errorScreen, formScreen, liveScreen, mismatchScreen, photoScreen, pickScreen, seriesScreen } from "./js/scanview.js";
+import { isOtherSeries, matchPublisher, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
 import { nextOrder } from "./js/shelves.js";
 import { volumesWord, parseVolumeNumber } from "./js/volumes.js";
 
@@ -519,11 +519,25 @@ function fillByHand(book, failed = {}) {
 }
 
 // ---- SERIES AND FORM ----
-const proposals = (book, draft) => formTexts(draft, matchPublisher(draft.publishers, book.series));
+/** When the catalogue names another series, its series ISBN is stored only if the owner ticks it. */
+const proposals = (book, draft, series) => ({
+  ...formTexts(draft, matchPublisher(draft.publishers, book.series)), remember: !isOtherSeries(draft, series),
+});
+
+/** Goes on with the series the owner picked (null = a new one), after a question when the catalogue names another one. */
+function useSeries(book, { draft, series, texts, base }, onBack) {
+  const go = () => follow(book, { step: 'volumes', draft, series, texts, base });
+  if (!isOtherSeries(draft, series) || rememberedSeries(session.titles, draft, book.series) === series) { go(); return; }
+  show(mismatchScreen({
+    title: draft.title, source: draft.titleSource, series, onBack,
+    onConfirm: () => { rememberTitle(session.titles, draft, series.id); go(); },
+  }));
+}
 
 /** `texts` and `base` are set when the form was already open, see the step `volumes`. */
-function chooseSeries({ book, draft, suggested, texts, base, onCancel }) {
-  const go = series => follow(book, { step: 'volumes', draft, series, texts, base });
+function chooseSeries(request) {
+  const { book, draft, suggested, texts, base, onCancel } = request;
+  const go = series => useSeries(book, { draft, series, texts, base }, () => chooseSeries(request));
   show(seriesScreen({
     title: draft.title, suggested, search: text => searchSeries(book.series, text), onCancel, onPick: go, onNew: () => go(null),
   }));
@@ -531,7 +545,7 @@ function chooseSeries({ book, draft, suggested, texts, base, onCancel }) {
 
 /** `series` is null for a new one. `matched`: recognised by an ISBN, so nobody confirmed it yet. */
 function openForm({ book, draft, series, matched = false, texts: typed, base }) {
-  const fresh = proposals(book, draft);
+  const fresh = proposals(book, draft, series);
   const texts = typed ? mergeTexts(typed, base, fresh) : fresh;
   const known = series?.seriesIsbns ?? [];
   const form = formScreen({
@@ -539,7 +553,8 @@ function openForm({ book, draft, series, matched = false, texts: typed, base }) 
     rememberIsbns: draft.seriesIsbns.filter(isbn => !known.includes(isbn)),
     onCancel: startBook,
     findSimilar: name => suggestSeries(book.series, name),
-    onUseSeries: (picked, current) => follow(book, { step: 'volumes', draft, series: picked, texts: current, base: fresh }),
+    onUseSeries: (picked, current) => useSeries(book, { draft, series: picked, texts: current, base: fresh },
+      () => openForm({ book, draft, series, matched, texts: current, base: fresh })),
     onNumber: current => {
       const number = parseVolumeNumber(current.volNumber);
       if (number === null || number === draft.volume) return;
@@ -547,8 +562,9 @@ function openForm({ book, draft, series, matched = false, texts: typed, base }) 
     },
     onChangeSeries: current => chooseSeries({
       book, draft, suggested: suggestSeries(book.series, draft.title),
-      // The ISBN pointed to another series, so it must not be stored in the new one by default.
-      texts: { ...current, remember: matched ? false : current.remember }, base: fresh,
+      // Never stored by default when the ISBN pointed to another series, or when the owner has refused it (null = no, whatever the
+      // proposal for the new series is). A consent is not carried over to another series.
+      texts: { ...current, remember: matched || (fresh.remember && !current.remember) ? null : fresh.remember }, base: fresh,
       onCancel: () => openForm({ book, draft, series, matched, texts: current, base: fresh }),
     }),
     onSubmit: (current, shown) => { if (!signal.aborted) submit({ book, draft, series, matched, form, texts: current, base: fresh, shown }); },
@@ -562,8 +578,9 @@ function openCompletion({ book, draft, series: scanned, matched, volume, otherIs
   // What the owner has typed in the form, without the proposals that nobody touched.
   const typed = texts && Object.fromEntries(['isbn', 'pages', 'heightMm'].filter(name => texts[name] !== base[name]).map(name => [name, texts[name]]));
   const view = completionFields({ volume, series, draft, otherIsbn });
+  const proposed = proposals(book, draft, series);
   const screen = completeScreen({
-    volume, series, draft, view, otherIsbn, matched, texts: typed, rememberDefault: texts?.remember ?? true,
+    volume, series, draft, view, otherIsbn, matched, texts: typed, rememberDefault: Boolean((texts ? mergeTexts(texts, base, proposed) : proposed).remember),
     onNotThis: () => openForm({ book, draft, series, matched, texts, base }),
     onSkip: () => (view.isComplete ? follow(book, { step: 'rest', draft, series }) : startBook()),
     onSubmit: current => submitCompletion({ book, draft, series, volume, view, screen, texts: current }),

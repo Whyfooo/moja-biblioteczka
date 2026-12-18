@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchPublisher, normalizeName, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, similarity, suggestSeries } from '../js/seriesmatch.js';
+import { isOtherSeries, matchPublisher, normalizeName, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, similarity, suggestSeries } from '../js/seriesmatch.js';
 
 const S = (id, name, shortName = name, extra = {}) => ({ id, name, shortName, publisher: 'Waneko', ...extra });
 const all = [
@@ -91,4 +91,25 @@ test('a new series with a similar name is noticed', () => {
   const list = [{ name: 'Tokyo Ghoul' }, { name: 'Zew Nocy' }];
   assert.deepEqual(suggestSeries(list, 'Tokyo Ghul').map(s => s.name), ['Tokyo Ghoul']);
   assert.deepEqual(suggestSeries(list, 'Frieren'), []);
+});
+
+test('isOtherSeries: only a title from a catalogue that is clearly different', () => {
+  const seraph = S('s', 'Seraph of the End', 'Seraph');
+  const other = (title, s, titleSource = 'bn') => isOtherSeries({ title, titleSource }, s);
+  assert.ok(other('Erased', seraph));
+  assert.ok(other('Erased', seraph, 'openlibrary'));
+  for (const source of ['photo', null]) assert.equal(other('Erased', seraph, source), false);
+  assert.equal(other('Erased', null), false);
+  assert.equal(other(null, seraph), false);
+  const by = id => all.find(s => s.id === id);
+  for (const [title, id] of [['Miłość to wojna', 'mw'], ['Kaguya-sama', 'mw'], ['Re: Zero', 'rz'], ['Manga Claymore, wydanie zbiorcze nowe', 'jp']]) assert.equal(other(title, by(id)), false, title);
+  assert.ok(other('Persona 5', by('p3')));
+});
+
+test('rememberTitle: a title read from a photo is not remembered', () => {
+  const memory = new Map();
+  rememberTitle(memory, { title: 'New Game!', titleSource: 'photo', publishers: [] }, 'mw');
+  assert.equal(memory.size, 0);
+  rememberTitle(memory, { title: 'Erased', titleSource: 'bn', publishers: [] }, 'mw'); // confirmed by the owner
+  assert.equal(rememberedSeries(memory, { title: 'ERASED', titleSource: 'bn', publishers: [] }, all).id, 'mw');
 });

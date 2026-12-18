@@ -164,6 +164,17 @@ export function seriesScreen({ title, suggested, search, onPick, onNew, onCancel
     actions(button('Anuluj', onCancel), button('Nowa seria', onNew, 'btn-main')));
 }
 
+/** The owner picked a series that the catalogue calls something else. `title` and `source` come from the draft. */
+export function mismatchScreen({ title, source, series, onConfirm, onBack }) {
+  return screen('Czy to ta seria?',
+    h('p', { class: 'note note-error', role: 'alert' }, 'Katalog podaje serię ', h('strong', {}, title), ', wybrałeś ', h('strong', {}, series.name), '. Na pewno?'),
+    h('dl', { class: 'kept-list' },
+      h('div', { class: 'kept' }, h('dt', {}, `Tytuł ${SOURCES[source]}`), h('dd', {}, title)),
+      h('div', { class: 'kept' }, h('dt', {}, 'Twój wybór'), h('dd', {}, series.name, h('span', { class: 'hint' }, seriesMeta(series))))),
+    h('p', { class: 'note' }, 'Jeśli potwierdzisz, do zamknięcia strony będę pamiętać, że ten tytuł to ta seria.'),
+    actions(button('Tak, to ta seria', onConfirm), button('Wybierz inną', onBack, 'btn-main')));
+}
+
 // ---- FORM ----
 export function field({ id, label, hint, value = '', wide = false, ...attributes }) {
   const input = h('input', { id, type: 'text', autocomplete: 'off', 'aria-describedby': `${id}-info`, ...attributes });

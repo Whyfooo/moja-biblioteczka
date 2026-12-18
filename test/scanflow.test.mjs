@@ -29,7 +29,7 @@ test('chosen: form with the library data and the series ISBN', () => {
   const { step, draft } = next(VOL, [series(SERIES), volume(VOL, { relatedIsbns: [{ isbn: SERIES, series: true }] })]);
   assert.equal(step, 'form');
   assert.deepEqual(draft, newDraft({
-    isbn: VOL, source: 'bn', title: 'Lorem', volume: 6, volumeSource: 'bn', publishers: ['Pub'], pages: 162, heightMm: 200, seriesIsbns: [SERIES],
+    isbn: VOL, source: 'bn', title: 'Lorem', titleSource: 'bn', volume: 6, volumeSource: 'bn', publishers: ['Pub'], pages: 162, heightMm: 200, seriesIsbns: [SERIES],
   }));
 });
 
@@ -61,7 +61,7 @@ test('unnumbered record: form without a number', () => {
 
 test('series only: front; one unknown number is the new volume, of several only the barcode one', () => {
   const draft = (barcode, ...results) => { const r = next(null, results, barcode); assert.equal(r.step, 'front'); return r.draft; };
-  assert.deepEqual(draft(null, series(SERIES)), newDraft({ title: 'Lorem', publishers: ['Pub'], seriesIsbns: [SERIES] }));
+  assert.deepEqual(draft(null, series(SERIES)), newDraft({ title: 'Lorem', titleSource: 'bn', publishers: ['Pub'], seriesIsbns: [SERIES] }));
   assert.equal(draft(null, series(SERIES), none(VOL)).isbn, VOL);
   assert.equal(draft(null, series(SERIES), none(VOL), none(OTHER)).isbn, null);
   assert.equal(draft(OTHER, series(SERIES), none(VOL), none(OTHER)).isbn, OTHER);
@@ -75,7 +75,7 @@ test('Open Library: one book, several, none', () => {
   const book = isbn => ({ isbn, title: 'Lorem', volume: 2, publishers: ['X'], pages: 278 });
   assert.deepEqual(afterOpenLibrary([EN], [book(EN)]), {
     step: 'form',
-    draft: newDraft({ isbn: EN, source: 'openlibrary', title: 'Lorem', volume: 2, volumeSource: 'openlibrary', publishers: ['X'], pages: 278 }),
+    draft: newDraft({ isbn: EN, source: 'openlibrary', title: 'Lorem', titleSource: 'openlibrary', volume: 2, volumeSource: 'openlibrary', publishers: ['X'], pages: 278 }),
   });
   assert.equal(afterOpenLibrary([EN, OTHER], [book(EN), book(OTHER)]).step, 'pick');
   assert.deepEqual(afterOpenLibrary([EN], []), { step: 'front', draft: newDraft({ isbn: EN }) });
@@ -85,7 +85,7 @@ test('Open Library: one book, several, none', () => {
 
 test('withPhoto fills only what is missing', () => {
   const scan = readScan({ title: 'Photo', volume: 7, publisher: 'PhotoPub' });
-  assert.deepEqual(withPhoto(newDraft({ isbn: VOL }), scan), newDraft({ isbn: VOL, title: 'Photo', volume: 7, volumeSource: 'photo', publishers: ['PhotoPub'] }));
+  assert.deepEqual(withPhoto(newDraft({ isbn: VOL }), scan), newDraft({ isbn: VOL, title: 'Photo', titleSource: 'photo', volume: 7, volumeSource: 'photo', publishers: ['PhotoPub'] }));
   const known = newDraft({ title: 'Lorem', volume: 0, volumeSource: 'bn', publishers: ['Pub'] });
   assert.deepEqual(withPhoto(known, scan), known);
   assert.equal(withPhoto(known, null), known);
@@ -166,4 +166,12 @@ test('readPortion: checked values only', () => {
     next: null, records: [{ volume: 22, volumeTitle: null, year: 2026, pages: null, heightMm: null, isbns: [{ isbn: '9788383894959', series: false }] }],
   });
   assert.equal(readPortion({ records: [], next: '1000' }).next, '1000');
+});
+
+test('titleSource follows the title', () => {
+  const known = newDraft({ title: 'Lorem', titleSource: 'bn' });
+  assert.equal(keepKnown(known, newDraft()).titleSource, 'bn');
+  assert.equal(keepKnown(known, newDraft({ title: 'X', titleSource: 'photo' })).titleSource, 'photo');
+  assert.equal(withPhoto(known, readScan({ title: 'Photo' })).titleSource, 'bn');
+  assert.equal(withPhoto(newDraft(), readScan({ volume: 2 })).titleSource, null);
 });
