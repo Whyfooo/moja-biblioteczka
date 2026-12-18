@@ -1,4 +1,5 @@
 // Scan form -> documents to save (data model v2). No DOM or network access, so Node can test it.
+import { requireCurrent } from './docversion.js';
 import { FORMAT_HINT, SPINE_HINT, parseFormatMm, parseIsbn, parsePages, parseSpineMm } from './inputs.js';
 import { newSeries, newVolume, withManualSources } from './schema.js';
 import { parseVolumeNumber } from './volumes.js';
@@ -70,6 +71,7 @@ export function seriesDocument(draft, { name, shortName, type, lang, publisher, 
  * a height that is already there is never replaced, and known series ISBNs are kept.
  */
 export function seriesPatch(current, draft, { heightMm, seriesIsbns }) {
+  requireCurrent([current]);
   const patch = {};
   if ((current.heightMm ?? null) === null && heightMm !== null) {
     const { sources } = withManualSources(proposal('heightMm', draft.heightMm, draft.source), { heightMm });

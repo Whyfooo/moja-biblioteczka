@@ -38,6 +38,7 @@
   .note { font-size: 0.9rem; color: var(--text-dim); overflow-wrap: anywhere; }
   .note strong { color: var(--text); font-weight: 500; }
   .note-error { color: var(--accent); }
+  #format-note { font-size: 0.9rem; color: var(--accent); overflow-wrap: anywhere; margin-bottom: 1rem; }
   .note-ok { color: var(--ok); }
 
   .btn {
@@ -155,6 +156,7 @@
     <p class="error" id="login-error" role="alert"></p>
     <button type="submit" class="btn btn-main">Wejdź</button>
   </form>
+  <p id="format-note" role="status" hidden></p>
   <div id="view"></div>
 </main>
 
@@ -169,6 +171,7 @@ import {
   fetchStoredVolumes, fetchVolumesByIsbn, previewCompletion, previewRows, saveCompletion, saveRows,
 } from "./js/completesave.js";
 import { completeScreen, conflictScreen, restScreen, severalScreen } from "./js/completeview.js";
+import { skippedText, splitByVersion } from "./js/docversion.js";
 import { parseIsbn } from "./js/inputs.js";
 import { hasCamera, openCamera, shrinkPhoto } from "./js/photo.js";
 import { createScanApi } from "./js/scanapi.js";
@@ -202,6 +205,7 @@ let afterLogin = null;         // what to repeat after signing in again
 // What stays between volumes, so scanning one after another needs few taps and few requests. Gone after a reload.
 const session = {
   series: null, seriesReadAt: 0, // the owner's series
+  skipped: [],                   // series in another format: not on any list, the scanner leaves them alone
   titles: new Map(),             // title in the catalogue -> series chosen by the owner
   recent: [],                    // IDs of the series used so far, the last one first
   lists: new Map(),              // series ISBN -> its volumes in the library
@@ -215,7 +219,11 @@ const SERIES_MAX_AGE_MS = 10 * 60_000;
 /** The list may be a few minutes old. Every save reads the series again, so it cannot overwrite anything. */
 async function loadSeries(force = false) {
   if (force || !session.series || Date.now() - session.seriesReadAt > SERIES_MAX_AGE_MS) {
-    session.series = await fetchSeries();
+    const { current, skipped } = splitByVersion(await fetchSeries());
+    Object.assign(session, { series: current, skipped });
+    const note = skippedText(skipped.length);
+    $('format-note').textContent = note && `Serie: ${note} Listę pokazuje panel.`;
+    $('format-note').hidden = !note;
     session.seriesReadAt = Date.now();
   }
   return session.series;
@@ -382,6 +390,7 @@ const STEPS = {
     book.series = await loadSeries();
     book.byIsbn = draft.isbn ? await fetchVolumesByIsbn(draft.isbn) : [];
     const stored = book.byIsbn.length === 1 ? book.byIsbn[0] : null;
+    if (book.byIsbn.some(v => session.skipped.some(s => s.id === v.seriesId))) throw new ScanError('old-format');
     const ownSeries = stored && book.series.find(s => s.id === stored.seriesId);
     if (ownSeries) return { step: 'volumes', draft: withStoredNumber(draft, stored), series: ownSeries, matched: true };
     // Stored numbers were checked before, so an unclear one that is among them needs no checking.
@@ -698,7 +707,7 @@ async function submit({ book, draft, series, matched, form, texts, base, shown }
   book.volumeId ??= newId('volumes');
   if (!series) book.newSeriesId ??= newId('series');
   const request = {
-    volumeId: book.volumeId, seriesId: series?.id ?? book.newSeriesId, isNewSeries: !series, order: nextOrder(book.series),
+    volumeId: book.volumeId, seriesId: series?.id ?? book.newSeriesId, isNewSeries: !series, order: nextOrder([...book.series, ...session.skipped]),
     draft, texts, values, seriesIsbns: texts.remember ? draft.seriesIsbns : [],
   };
   const typed = { ...draft, isbn: values.isbn, volume: values.volNumber };

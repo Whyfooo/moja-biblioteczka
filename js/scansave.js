@@ -6,12 +6,11 @@ import { db } from './firebase.js';
 import { docsToArray } from './common.js';
 import { planSave } from './scandoc.js';
 import { ScanError } from './scanflow.js';
-import { seriesToV2 } from './schema.js';
 
-/** All series, sorted by name. Always from the server: without a network it fails instead of returning an empty list. */
+/** All series in any format (the caller uses splitByVersion), sorted by name. Always from the server: without a network it fails instead of returning an empty list. */
 export async function fetchSeries() {
   try {
-    return docsToArray(await getDocsFromServer(collection(db, 'series'))).map(seriesToV2)
+    return docsToArray(await getDocsFromServer(collection(db, 'series')))
       .sort((a, b) => String(a.name).localeCompare(String(b.name), 'pl'));
   } catch {
     throw new ScanError('offline');
@@ -25,7 +24,7 @@ async function readPlan(request, read) {
   if (request.isNewSeries) return planSave(request, null);
   const snapshot = await read(doc(db, 'series', request.seriesId));
   if (!snapshot.exists()) throw Object.assign(new Error('series deleted'), { code: 'not-found' });
-  return planSave(request, seriesToV2(snapshot.data()));
+  return planSave(request, snapshot.data());
 }
 
 /**

@@ -169,6 +169,12 @@
   .form-msg.ok { color: #88cc88; }
   .form-msg.err { color: var(--accent); }
 
+  /* DOCUMENTS IN ANOTHER FORMAT */
+  .skipped { border: 1px solid var(--accent); border-radius: 4px; background: var(--bg2); padding: 1rem; margin-bottom: 1.5rem; }
+  .skipped h2 { font-size: 1rem; font-weight: 600; color: var(--accent); }
+  .skipped p { font-size: 0.85rem; color: var(--text-dim); margin: 0.4rem 0 0.75rem; }
+  .skipped-list { max-height: 16rem; overflow: auto; }
+
   /* VOLUME ROW COMPACT */
   .vol-filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; align-items: center; flex-wrap: wrap; }
   .vol-filters select { width: auto; }
@@ -228,6 +234,16 @@
 
 <!-- ADMIN PANEL -->
 <div id="admin-main">
+  <section class="skipped" id="skipped" hidden>
+    <h2 id="skipped-title"></h2>
+    <p>Panel ich nie pokazuje w tabelach i nie zmienia. Sprawdź je poleceniem <code>node scripts/migrate-v2.mjs</code> (samo nic nie zapisuje).</p>
+    <div class="skipped-list">
+      <table class="data-table">
+        <thead><tr><th>Kolekcja</th><th>ID dokumentu</th><th>Nazwa lub tom</th><th>Wersja formatu</th></tr></thead>
+        <tbody id="skipped-tbody"></tbody>
+      </table>
+    </div>
+  </section>
   <div class="tabs">
     <div class="tab active" onclick="switchTab('series',this)">Serie</div>
     <div class="tab" onclick="switchTab('volumes',this)">Tomy</div>
@@ -380,13 +396,15 @@ import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from ".
 import { docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl } from "./js/common.js";
 import { deleteField } from "./js/deletefield.js";
 import { FORMAT_HINT, SPINE_HINT, parseFormatMm, parseIsbn, parsePages, parseSpineMm } from "./js/inputs.js";
-import { newSeries, newVolume, seriesToV2, volumeToV2, withManualSources } from "./js/schema.js";
+import { describeSkipped, requireCurrent, skippedText, splitByVersion } from "./js/docversion.js";
+import { newSeries, newVolume, withManualSources } from "./js/schema.js";
 import { fetchSeriesVolumes } from "./js/serverdata.js";
 import { parseOrder } from "./js/shelves.js";
 import { formatVolumeNumbers, parseBulkVolumes, parseVolumeNumber, splitExisting, volumesWord } from "./js/volumes.js";
 
 let allSeries = [];
 let allVolumes = [];
+let skipped = { series: [], volumes: [] }; // documents in another format: only listed, never changed
 
 // ---- STATUS BAR ----
 function showStatus(msg, ok=true) {
@@ -414,8 +432,24 @@ async function withLockedButton(id, action) {
   finally { btn.disabled = false; }
 }
 
-// Current volumes of a series from the server, with numbers comparable to the typed ones (v1 stores 6.5 as 65).
-const fetchVolumesV2 = async seriesId => (await fetchSeriesVolumes(seriesId)).map(v => volumeToV2(v.id, v));
+// Current volumes of a series from the server. Fails when any is in another format: its number may mean something else (v1 stores 6.5 as 65).
+const fetchCurrentVolumes = async seriesId => requireCurrent(await fetchSeriesVolumes(seriesId));
+
+function renderSkipped() {
+  const names = new Map([...skipped.series, ...allSeries].map(s => [s.id, s.name]));
+  const rows = describeSkipped(skipped, names);
+  document.getElementById('skipped').hidden = !rows.length;
+  document.getElementById('skipped-title').textContent = skippedText(rows.length);
+  document.getElementById('skipped-tbody').replaceChildren(...rows.map(row => {
+    const tr = document.createElement('tr');
+    tr.append(...[row.collection, row.id, row.label, row.version].map(text => {
+      const td = document.createElement('td');
+      td.textContent = text;
+      return td;
+    }));
+    return tr;
+  }));
+}
 
 // ---- AUTH ----
 onAuthStateChanged(auth, user => {
@@ -453,7 +487,8 @@ window.switchTab = (name, el) => {
 // ---- LOAD SERIES ----
 window.loadSeries = async () => {
   const snap = await getDocs(query(collection(db,'series'), orderBy('order','asc')));
-  allSeries = docsToArray(snap).map(seriesToV2); // reads v1 and v2
+  ({ current: allSeries, skipped: skipped.series } = splitByVersion(docsToArray(snap)));
+  renderSkipped();
   renderSeriesTable();
   populateSeriesSelects();
 };
@@ -492,7 +527,8 @@ function populateSeriesSelects() {
 // ---- LOAD VOLUMES ----
 window.loadVolumes = async () => {
   const snap = await getDocs(query(collection(db,'volumes'), orderBy('seriesId'), orderBy('volNumber')));
-  allVolumes = docsToArray(snap).map(v => volumeToV2(v.id, v)); // reads v1 and v2
+  ({ current: allVolumes, skipped: skipped.volumes } = splitByVersion(docsToArray(snap)));
+  renderSkipped();
   renderVolumesTable();
 };
 
@@ -545,7 +581,7 @@ window.addSeries = () => withLockedButton('ns-submit', async () => {
   const name = document.getElementById('ns-name').value.trim();
   const shortName = document.getElementById('ns-short').value.trim();
   if(!name) { showFormMsg('ns-msg', 'Podaj nazwę.', 'err'); return; }
-  const order = parseOrder(document.getElementById('ns-order').value, allSeries);
+  const order = parseOrder(document.getElementById('ns-order').value, [...allSeries, ...skipped.series]);
   if(order===null) { showFormMsg('ns-msg', 'Kolejność musi być liczbą całkowitą (0 lub więcej) albo pusta.', 'err'); return; }
   let ref;
   try {
@@ -582,7 +618,7 @@ window.bulkAddVolumes = () => withLockedButton('av-submit', async () => {
   let added;
   try {
     showFormMsg('av-msg', 'Sprawdzanie...');
-    const { toAdd, skipped } = splitExisting(entries, await fetchVolumesV2(seriesId));
+    const { toAdd, skipped } = splitExisting(entries, await fetchCurrentVolumes(seriesId));
     if(!toAdd.length) { showFormMsg('av-msg', 'Nic nie dodano: seria ma już wszystkie te tomy.', 'err'); return; }
 
     const count = `${toAdd.length} ${volumesWord(toAdd.length)}`;
@@ -627,7 +663,7 @@ window.addSingleVolume = () => withLockedButton('sv-submit', async () => {
   });
   try {
     showFormMsg('sv-msg', 'Sprawdzanie...');
-    const { skipped } = splitExisting([{num}], await fetchVolumesV2(seriesId));
+    const { skipped } = splitExisting([{num}], await fetchCurrentVolumes(seriesId));
     if(skipped.length && !confirm(`Seria „${series.name}” ma już tom ${num}. Dodać mimo to?`)) {
       showFormMsg('sv-msg', 'Anulowano, nic nie dodano.');
       return;
@@ -659,7 +695,7 @@ async function deleteSeries(id) {
   const name = s.name;
   try {
     // Fresh read: volumes in memory may be missing or out of date, and deleting would orphan them.
-    const count = (await fetchSeriesVolumes(id)).length;
+    const count = (await fetchSeriesVolumes(id)).length; // in any format
     if(count) {
       alert(`Nie można usunąć serii „${name}”: ma ${count} ${volumesWord(count)}. Najpierw usuń tomy.`);
       return;

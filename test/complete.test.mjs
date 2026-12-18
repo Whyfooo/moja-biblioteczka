@@ -123,7 +123,9 @@ test('completionPatch: no stored value ever changes, whatever its source', () =>
   assert.deepEqual(half, { volumeUpdate: { isbn: A }, seriesUpdate: null });
 });
 
-test('completionPatch refuses documents from before the migration', () => {
+test('completionPatch and rowPatch refuse documents in another format', () => {
+  assert.throws(() => completionPatch({ volume: vol(), series: series({ schemaVersion: 1 }), draft: draft(), values: { pages: 1 }, seriesIsbns: [] }), { code: 'old-format' });
+  assert.throws(() => rowPatch(vol({ schemaVersion: 3 }), { isbn: A, pages: 1 }), { code: 'old-format' });
   assert.throws(() => completionPatch({ volume: { volNumber: 22, width: 11 }, series: series(), draft: draft(), values: { pages: 1 }, seriesIsbns: [] }), { code: 'old-format' });
 });
 

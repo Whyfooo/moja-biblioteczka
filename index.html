@@ -46,6 +46,7 @@
   .stat-l { font-size: 0.8rem; color: var(--text-dim); margin-top: 1px; }
   .version-tag { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-faint); padding: 0.25rem 2rem; border-bottom: 1px solid var(--border); letter-spacing: 0.06em; }
 
+  .format-note { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--accent); padding: 0.6rem 2rem; background: var(--bg2); border-bottom: 1px solid var(--accent); }
   .search-bar { padding: 0.75rem 2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 0.75rem; }
   .search-input { background: var(--bg3); border: 1px solid var(--wood-light); border-radius: 3px; padding: 0.45rem 0.8rem; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; outline: none; transition: border-color 0.15s; width: 280px; }
   .search-input:focus { border-color: var(--gold-dim); }
@@ -213,6 +214,7 @@
 </div>
 
 <div class="version-tag">v1.13</div>
+<div class="format-note" id="format-note" role="status" hidden></div>
 <div class="search-bar">
   <input type="text" class="search-input" id="search-input" placeholder="Szukaj serii..." oninput="onSearch(this.value)">
   <button class="search-clear" id="search-clear" onclick="clearSearch()">×</button>
@@ -283,7 +285,7 @@
 import { db, collection, getDocs, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
 import { docsToArray, safeColor, safeCoverUrl, spineWidth } from "./js/common.js";
-import { volumeToV2 } from "./js/schema.js";
+import { skippedText, splitByVersion } from "./js/docversion.js";
 import { moveSeries } from "./js/shelves.js";
 
 const SHELF_W = 724;
@@ -330,8 +332,12 @@ async function loadData() {
       getDocs(query(collection(db,'series'), orderBy('order','asc'))),
       getDocs(query(collection(db,'volumes'), orderBy('seriesId','asc')))
     ]);
-    allSeries = docsToArray(seriesSnap);
-    allVolumes = docsToArray(volsSnap).map(v => volumeToV2(v.id, v)); // reads v1 and v2
+    const series = splitByVersion(docsToArray(seriesSnap)), volumes = splitByVersion(docsToArray(volsSnap));
+    allSeries = series.current;
+    allVolumes = volumes.current;
+    const note = document.getElementById('format-note');
+    note.textContent = skippedText(series.skipped.length + volumes.skipped.length);
+    note.hidden = !note.textContent;
 
     // Buduj orderByCases z pola bookcase każdej serii
     // Jeśli seria nie ma bookcase (stare dane), rozdziel równomiernie

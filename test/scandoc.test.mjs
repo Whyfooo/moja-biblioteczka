@@ -33,7 +33,7 @@ test('seriesDocument: height source, short name, series ISBNs only when there ar
 });
 
 test('seriesPatch: never replaces a height, keeps other sources', () => {
-  const height = (current, heightMm = 200) => seriesPatch(current, draft, { heightMm, seriesIsbns: [] });
+  const height = (current, heightMm = 200) => seriesPatch({ ...current, schemaVersion: 2 }, draft, { heightMm, seriesIsbns: [] });
   assert.equal(height({ heightMm: 175, sources: { heightMm: 'manual' } }), null);
   assert.equal(height({ heightMm: 180, sources: { heightMm: 'bn' } }), null);
   assert.equal(height({ heightMm: null, sources: {} }, null), null);
@@ -42,10 +42,17 @@ test('seriesPatch: never replaces a height, keeps other sources', () => {
 });
 
 test('seriesPatch: series ISBNs are added once', () => {
-  const add = (known, seriesIsbns) => seriesPatch({ heightMm: 1, seriesIsbns: known }, draft, { heightMm: null, seriesIsbns });
+  const add = (known, seriesIsbns) => seriesPatch({ heightMm: 1, seriesIsbns: known, schemaVersion: 2 }, draft, { heightMm: null, seriesIsbns });
   assert.deepEqual(add(undefined, [SERIES, SERIES]), { seriesIsbns: [SERIES] });
   assert.deepEqual(add([OTHER], [SERIES]), { seriesIsbns: [OTHER, SERIES] });
   assert.equal(add([SERIES], [SERIES]), null);
+});
+
+test('a series in another format is never changed, a new one needs no check', () => {
+  const texts = formTexts({ ...draft, volume: 6 }, 'Pub');
+  const request = { seriesId: 's', order: 0, draft, texts, values: readFields(texts).values, seriesIsbns: [] };
+  for (const schemaVersion of [undefined, 1, 3, '2']) assert.throws(() => planSave(request, { name: 'S', schemaVersion }), { code: 'old-format' });
+  assert.ok(planSave(request, null).newSeries);
 });
 
 test('readFields: values, empty fields, messages for bad ones', () => {
@@ -84,8 +91,8 @@ test('planSave: new series with its volume, or the volume and only what the seri
   assert.deepEqual([created.newSeries.name, created.newSeries.order, created.newSeries.heightMm, created.newSeries.seriesIsbns], ['Lorem', 7, 200, [SERIES]]);
   assert.ok(!('volNumber' in created.newSeries) && !('read' in created.newSeries));
 
-  const added = planSave(request, { name: 'Lorem', heightMm: null, sources: {} });
+  const added = planSave(request, { name: 'Lorem', heightMm: null, sources: {}, schemaVersion: 2 });
   assert.deepEqual([added.newSeries, added.seriesUpdate], [null, { heightMm: 200, sources: { heightMm: 'bn' }, seriesIsbns: [SERIES] }]);
   const { heightMm, ...withoutHeight } = request.values; // the form has no height field when the series has a height
-  assert.equal(planSave({ ...request, values: withoutHeight }, { heightMm: 198, sources: {}, seriesIsbns: [SERIES] }).seriesUpdate, null);
+  assert.equal(planSave({ ...request, values: withoutHeight }, { heightMm: 198, sources: {}, seriesIsbns: [SERIES], schemaVersion: 2 }).seriesUpdate, null);
 });

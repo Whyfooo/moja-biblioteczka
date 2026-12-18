@@ -3,7 +3,7 @@
 import { collection, getDocsFromServer } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { db } from './firebase.js';
 import { docsToArray } from './common.js';
-import { volumeToV2 } from './schema.js';
+import { splitByVersion } from './docversion.js';
 
 const MAX_WAIT_MS = 3000;
 const brief = ({ seriesId, volNumber, isbn }) => ({ seriesId, volNumber, isbn });
@@ -15,7 +15,7 @@ const saved = new Map();   // the same for what was saved in this session, possi
 /** Starts the read in the background unless it has been started. After an error the next call tries again. Never rejects. */
 export function loadVolumeIndex() {
   reading ??= getDocsFromServer(collection(db, 'volumes')).then(snapshot => {
-    stored = new Map(docsToArray(snapshot).map(v => [v.id, brief(volumeToV2(v.id, v))]));
+    stored = new Map(splitByVersion(docsToArray(snapshot)).current.map(v => [v.id, brief(v)]));
     return true;
   }).catch(error => {
     console.error(error);

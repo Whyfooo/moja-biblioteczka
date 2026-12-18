@@ -1,5 +1,6 @@
 // Completing volumes that are already in the database. No DOM or network access, so Node can test it.
 // The rule behind everything here: only empty fields are filled, a value that is already stored never changes.
+import { requireCurrent } from './docversion.js';
 import { seriesPatch } from './scandoc.js';
 import { withManualSources } from './schema.js';
 
@@ -97,8 +98,7 @@ export function completionFields({ volume, series, draft, otherIsbn }) {
 
 /** Fields of `values` that are still empty in the stored volume, as a Firestore update, or null. `source` is where the pages came from. */
 function volumePatch(current, values, proposedPages, source) {
-  // Documents from before the migration have other fields, so a partial update would be lost there.
-  if (!(current.schemaVersion >= 2)) throw Object.assign(new Error('old document format'), { code: 'old-format' });
+  requireCurrent([current]); // in another format the fields may mean something else
   const patch = {};
   if (isEmpty(current.isbn) && !isEmpty(values.isbn)) patch.isbn = values.isbn;
   if (isEmpty(current.pages) && !isEmpty(values.pages)) {

@@ -7,18 +7,22 @@ import { db } from './firebase.js';
 import { docsToArray } from './common.js';
 import { completionPatch, rowPatch } from './complete.js';
 import { ScanError } from './scanflow.js';
-import { seriesToV2, volumeToV2 } from './schema.js';
+import { isCurrent } from './docversion.js';
 import { fetchSeriesVolumes } from './serverdata.js';
 
+/** A volume in another format stops the scan: skipped, it could be added for the second time. */
 const fresh = async read => {
-  try { return (await read()).map(v => volumeToV2(v.id, v)); } catch { throw new ScanError('offline'); }
+  let volumes;
+  try { volumes = await read(); } catch { throw new ScanError('offline'); }
+  if (!volumes.every(isCurrent)) throw new ScanError('old-format');
+  return volumes;
 };
 
 /** Volumes with this ISBN in any series. */
 export const fetchVolumesByIsbn = isbn =>
   fresh(async () => docsToArray(await getDocsFromServer(query(collection(db, 'volumes'), where('isbn', '==', isbn)))));
 
-/** Volumes of one series in the v2 shape. */
+/** Volumes of one series. */
 export const fetchStoredVolumes = seriesId => fresh(() => fetchSeriesVolumes(seriesId));
 
 async function readExisting(read, name, id) {
@@ -29,7 +33,7 @@ async function readExisting(read, name, id) {
 
 async function planCompletion({ volumeId, seriesId, ...request }, read) {
   const volume = await readExisting(read, 'volumes', volumeId);
-  const series = seriesToV2(await readExisting(read, 'series', seriesId));
+  const series = await readExisting(read, 'series', seriesId);
   return completionPatch({ ...request, volume, series });
 }
 

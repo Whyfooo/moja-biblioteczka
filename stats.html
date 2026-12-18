@@ -28,6 +28,7 @@
   /* TOP ROW */
   .top-row { display: grid; grid-template-columns: 280px 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem; }
 
+  .format-note { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--accent); padding: 0.6rem 2rem; background: var(--bg2); border-bottom: 1px solid var(--accent); }
   .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; padding: 1.5rem; }
   .card-title { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--text-dim); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 1rem; }
 
@@ -90,6 +91,7 @@
   <div class="header-title">Statystyki</div>
   <a class="btn" href="index.html">← Biblioteczka</a>
 </header>
+<div class="format-note" id="format-note" role="status" hidden></div>
 
 <main>
   <div id="loading">Ładowanie danych...</div>
@@ -152,6 +154,7 @@
 <script type="module">
 import { db, collection, getDocs, query, orderBy } from "./js/firebase.js";
 import { docsToArray, escapeAttr, escapeHtml, safeColor } from "./js/common.js";
+import { skippedText, splitByVersion } from "./js/docversion.js";
 
 let allSeries = [], allVolumes = [];
 let currentSort = 'alpha';
@@ -162,8 +165,12 @@ async function loadData() {
     getDocs(query(collection(db,'series'), orderBy('order','asc'))),
     getDocs(collection(db,'volumes'))
   ]);
-  allSeries = docsToArray(ss);
-  allVolumes = docsToArray(vs);
+  const series = splitByVersion(docsToArray(ss)), volumes = splitByVersion(docsToArray(vs));
+  allSeries = series.current;
+  allVolumes = volumes.current;
+  const note = document.getElementById('format-note');
+  note.textContent = skippedText(series.skipped.length + volumes.skipped.length);
+  note.hidden = !note.textContent;
   document.getElementById('loading').style.display = 'none';
   document.getElementById('content').style.display = 'block';
   renderAll();

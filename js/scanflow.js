@@ -197,7 +197,7 @@ export function frontNote(draft, badIsbns) {
 }
 
 /**
- * An error with a message for the owner. `code` is an HTTP status, 'offline', 'timeout', 'answer', 'photo', 'camera'
+ * An error with a message for the owner. `code` is an HTTP status, 'offline', 'timeout', 'answer', 'old-format', 'photo', 'camera'
  * or 'camera-denied'.
  */
 export class ScanError extends Error {
@@ -207,10 +207,12 @@ export class ScanError extends Error {
   }
 }
 
+const OLD_FORMAT = 'Ta seria ma w bazie dokumenty w nieobsługiwanym formacie, więc niczego nie zapiszę. Ich listę pokazuje panel.';
 const MESSAGES = {
   offline: 'Brak połączenia. Sprawdź internet i spróbuj ponownie.',
   timeout: 'Serwer nie odpowiedział na czas. Spróbuj ponownie.',
   answer: 'Serwer odpowiedział w nieznany sposób. Spróbuj ponownie, a jeśli to nie pomoże, wypełnij formularz ręcznie.',
+  'old-format': OLD_FORMAT,
   photo: 'Nie udało się otworzyć zdjęcia. Wybierz plik JPEG, PNG albo WebP.',
   camera: 'Nie udało się włączyć kamery. Użyj „Zrób zdjęcie”.',
   'camera-denied': 'Przeglądarka nie ma zgody na kamerę. Włącz ją w ustawieniach strony albo użyj „Zrób zdjęcie”.',
@@ -234,7 +236,7 @@ const SAVE_MESSAGES = {
   unauthenticated: 'Sesja wygasła. Wyloguj się i zaloguj ponownie, formularz zostanie.',
   'not-found': 'Tej serii nie ma już w bazie. Wybierz inną.',
   'volume-not-found': 'Tego tomu nie ma już w bazie. Zeskanuj go jeszcze raz.',
-  'old-format': 'Ten tom ma w bazie stary format danych. Zapisz go najpierw w panelu.',
+  'old-format': OLD_FORMAT,
   timeout: `Serwer nie odpowiedział i nie wiem, czy tom się zapisał. ${REPEAT_IS_SAFE}`,
 };
 
