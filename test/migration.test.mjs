@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HALF_VOLUMES, newSeries, newVolume } from '../js/schema.js';
+import { newSeries, newVolume } from '../js/schema.js';
 import { BATCH_SIZE, approvedChanges, diffWithBackup, makePlan, splitIntoBatches } from '../scripts/lib/diff.mjs';
-import { planMigration, totals } from '../scripts/lib/migration.mjs';
+import { HALF_VOLUMES, planMigration, seriesToV2, totals, volumeToV2 } from '../scripts/lib/migration.mjs';
 
 const [half65, half75] = Object.keys(HALF_VOLUMES);
 const series = (id, data) => ({ id, data: { name: `Series ${id}`, order: 0, bookcase: 0, ...data } });
 const volume = (id, volNumber, data) => ({ id, data: { seriesId: 'a', volNumber, width: 10, read: false, coverUrl: '', ...data } });
+
+const v1 = (volNumber, data) => ({ seriesId: 's', volNumber, width: 12, read: true, coverUrl: 'u', ...data });
 
 // 103 series and 608 volumes, like the real database, but invented.
 function bigState() {
@@ -32,6 +34,49 @@ function apply(state, changes) {
   }
   return result;
 }
+
+test('volumeToV2: renames width and fills the new fields', () => {
+  assert.deepEqual(volumeToV2('a', v1(3, { note: 'n' })), {
+    seriesId: 's', volNumber: 3, read: true, coverUrl: 'u', note: 'n',
+    spineMm: 12, heightMm: null, widthMm: null, pages: null, isbn: null, sources: { spineMm: 'manual' }, schemaVersion: 2,
+  });
+  assert.equal('note' in volumeToV2('a', v1(3)), false);
+});
+
+test('volumeToV2: v2 data is untouched, mapping twice gives the same, input is not modified', () => {
+  const data = Object.freeze(v1(3));
+  const once = volumeToV2('a', data);
+  assert.equal(volumeToV2('a', once), once);
+  assert.deepEqual(data, v1(3));
+});
+
+test('volumeToV2: only listed half volumes change, and only from the expected number', () => {
+  assert.deepEqual(Object.values(HALF_VOLUMES), [{ from: 65, to: 6.5 }, { from: 75, to: 7.5 }]);
+  assert.equal(volumeToV2(half65, v1(HALF_VOLUMES[half65].from)).volNumber, HALF_VOLUMES[half65].to);
+  assert.equal(volumeToV2(half65, v1(HALF_VOLUMES[half65].to)).volNumber, HALF_VOLUMES[half65].to);
+  assert.equal(volumeToV2(half65, v1(HALF_VOLUMES[half65].from * 2)).volNumber, HALF_VOLUMES[half65].from * 2);
+  for (const number of [0, 15, 65, 71, 75]) assert.equal(volumeToV2('other', v1(number)).volNumber, number);
+  assert.equal(volumeToV2('constructor', v1(65)).volNumber, 65);
+});
+
+test('volumeToV2: unusable width means unknown thickness without a source', () => {
+  for (const width of [undefined, null, 0, -1, NaN, '12']) {
+    const { spineMm, sources } = volumeToV2('a', v1(1, { width }));
+    assert.equal(spineMm, null, String(width));
+    assert.deepEqual(sources, {});
+  }
+});
+
+test('seriesToV2: adds format fields, v2 data is untouched', () => {
+  const once = seriesToV2({ name: 'S', order: 1 });
+  assert.deepEqual(once, { name: 'S', order: 1, heightMm: null, widthMm: null, sources: {}, schemaVersion: 2 });
+  assert.equal(seriesToV2(once), once);
+});
+
+test('a migrated document has the same fields as a new one', () => {
+  assert.deepEqual(Object.keys(volumeToV2('a', v1(1))).sort(), Object.keys(newVolume({ seriesId: 's', volNumber: 1 })).sort());
+  assert.deepEqual(seriesToV2({ name: 'S' }), newSeries({ name: 'S' }));
+});
 
 test('migrates every document; totals change only by the half volumes', () => {
   const state = bigState();
