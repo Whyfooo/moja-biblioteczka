@@ -129,7 +129,8 @@ test('frontNote: says what is known', () => {
   assert.match(frontNote(newDraft(), 2), /Odczytano 2 numery,/);
   assert.match(frontNote(newDraft(), 5), /Odczytano 5 numerów,/);
   assert.match(frontNote(newDraft({ title: 'Lorem', seriesIsbns: [SERIES], isbn: VOL })), /„Lorem”/);
-  assert.match(frontNote(newDraft({ isbn: VOL })), new RegExp(VOL));
+  assert.match(frontNote(newDraft({ isbn: VOL })), new RegExp(`${VOL}.*Wpisz numer tomu`));
+  assert.doesNotMatch(frontNote(newDraft({ isbn: VOL, volume: 3 })), /Wpisz/);
   assert.match(frontNote(newDraft()), /Nie wiem/);
 });
 

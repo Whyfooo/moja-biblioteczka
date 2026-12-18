@@ -140,6 +140,7 @@ export function pickScreen({ drafts, onPick, onNone }) {
     actions(button('Żaden z nich', onNone)));
 }
 
+// Kept for pages still in the Pages cache (v1.11), the current one is in js/seriesview.js. Remove with phase C.
 /** `search(text)` returns the matching series. Suggestions are shown only until something is typed. */
 export function seriesScreen({ title, suggested, search, onPick, onNew, onCancel }) {
   const input = h('input', { id: 'series-search', type: 'search', autocomplete: 'off', placeholder: 'Szukaj w swoich seriach', 'aria-label': 'Szukaj serii' });
@@ -162,17 +163,6 @@ export function seriesScreen({ title, suggested, search, onPick, onNew, onCancel
     title && h('p', { class: 'note' }, 'Na okładce: ', h('strong', {}, title)),
     h('div', { class: 'search' }, input), results,
     actions(button('Anuluj', onCancel), button('Nowa seria', onNew, 'btn-main')));
-}
-
-/** The owner picked a series that the catalogue calls something else. `title` and `source` come from the draft. */
-export function mismatchScreen({ title, source, series, onConfirm, onBack }) {
-  return screen('Czy to ta seria?',
-    h('p', { class: 'note note-error', role: 'alert' }, 'Katalog podaje serię ', h('strong', {}, title), ', wybrałeś ', h('strong', {}, series.name), '. Na pewno?'),
-    h('dl', { class: 'kept-list' },
-      h('div', { class: 'kept' }, h('dt', {}, `Tytuł ${SOURCES[source]}`), h('dd', {}, title)),
-      h('div', { class: 'kept' }, h('dt', {}, 'Twój wybór'), h('dd', {}, series.name, h('span', { class: 'hint' }, seriesMeta(series))))),
-    h('p', { class: 'note' }, 'Jeśli potwierdzisz, do zamknięcia strony będę pamiętać, że ten tytuł to ta seria.'),
-    actions(button('Tak, to ta seria', onConfirm), button('Wybierz inną', onBack, 'btn-main')));
 }
 
 // ---- FORM ----

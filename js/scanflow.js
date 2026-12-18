@@ -193,7 +193,7 @@ export function frontNote(draft, badIsbns) {
   if (draft.seriesIsbns.length) {
     return `Znam serię${draft.title ? ` „${draft.title}”` : ''}, ale nie numer tomu. Wpisz go albo zeskanuj przód.`;
   }
-  return draft.isbn ? `Katalogi nie znają numeru ${draft.isbn}. Zeskanuj przód.` : 'Nie wiem, co to za tom. Zeskanuj przód.';
+  return draft.isbn ? `Katalogi nie znają numeru ${draft.isbn}. ${draft.volume === null ? 'Wpisz numer tomu albo zeskanuj' : 'Zeskanuj'} przód.` : 'Nie wiem, co to za tom. Zeskanuj przód.';
 }
 
 /**

@@ -52,18 +52,6 @@ export function suggestSeries(series, title, limit = 3) {
     .map(({ s }) => s);
 }
 
-const containsWords = (longer, shorter) => compact(shorter).length >= 4 && ` ${normalizeName(longer)} `.includes(` ${normalizeName(shorter)} `);
-
-// In short names a few common letter pairs mean nothing: "Seraph" and "Erased" score 0.6.
-const isAlike = (a, b) => similarity(a, b) >= (Math.min(compact(a).length, compact(b).length) < 10 ? 0.7 : MIN_SIMILARITY);
-
-/** The catalogue clearly names another series than `series` (null = a new one). A title read from a photo proves nothing. */
-export function isOtherSeries(draft, series) {
-  if (!series || !['bn', 'openlibrary'].includes(draft.titleSource) || !normalizeName(draft.title)) return false;
-  return [series.name, series.shortName].every(name =>
-    !isAlike(name, draft.title) && !containsWords(name, draft.title) && !containsWords(draft.title, name));
-}
-
 /** Series whose name, short name or publisher contains every typed word, names starting with the text first. */
 export function searchSeries(series, text) {
   const typed = words(text);

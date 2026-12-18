@@ -177,8 +177,11 @@ import {
   ScanError, afterFront, afterLookup, afterOpenLibrary, afterScan, frontNote, keepKnown, needsNumber, newDraft, saveErrorMessage, withCheckedIsbns, withPhoto,
 } from "./js/scanflow.js";
 import { fetchSeries, newId, previewScan, saveScan } from "./js/scansave.js";
-import { busyScreen, doneScreen, errorScreen, formScreen, liveScreen, mismatchScreen, photoScreen, pickScreen, seriesScreen } from "./js/scanview.js";
-import { isOtherSeries, matchPublisher, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
+import { busyScreen, doneScreen, errorScreen, formScreen, liveScreen, photoScreen, pickScreen } from "./js/scanview.js";
+import { matchPublisher, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
+import { publisherByIsbn } from "./js/publishers.js";
+import { isOtherSeries, seriesGroups } from "./js/seriespick.js";
+import { mismatchScreen, seriesScreen } from "./js/seriesview.js";
 import { nextOrder } from "./js/shelves.js";
 import { volumesWord, parseVolumeNumber } from "./js/volumes.js";
 
@@ -198,6 +201,7 @@ let afterLogin = null;         // what to repeat after signing in again
 const session = {
   series: null, seriesReadAt: 0, // the owner's series
   titles: new Map(),             // title in the catalogue -> series chosen by the owner
+  recent: [],                    // IDs of the series used so far, the last one first
   lists: new Map(),              // series ISBN -> its volumes in the library
   offered: new Set(),            // series whose other volumes were already offered
   saved: null, count: 0,         // message about the last volume, how many so far
@@ -260,7 +264,8 @@ function askForPhoto(book, note = book.note) {
       setPhoto(book, null);
       follow(book, { step: 'lookup', isbns: [isbn], barcodeIsbn: null });
     },
-    onNumber: book.side === 'front' && needsNumber(book.draft) ? typeNumber : undefined,
+    // With an ISBN that no catalogue knows (a new release) the number is enough too: the owner then picks the series.
+    onNumber: book.side === 'front' && (needsNumber(book.draft) || (book.draft.isbn && book.draft.volume === null)) ? typeNumber : undefined,
     onBackAgain: book.side === 'front' ? startBook : undefined,
     onManual: () => fillByHand(book),
   }));
@@ -538,8 +543,10 @@ function useSeries(book, { draft, series, texts, base }, onBack) {
 function chooseSeries(request) {
   const { book, draft, suggested, texts, base, onCancel } = request;
   const go = series => useSeries(book, { draft, series, texts, base }, () => chooseSeries(request));
+  const publisher = publisherByIsbn(draft.isbn, book.series) ?? (matchPublisher(draft.publishers, book.series) || null);
+  const groups = seriesGroups({ series: book.series, similar: suggested, recent: session.recent, publisher });
   show(seriesScreen({
-    title: draft.title, suggested, search: text => searchSeries(book.series, text), onCancel, onPick: go, onNew: () => go(null),
+    title: draft.title, groups, search: text => searchSeries(book.series, text), onCancel, onPick: go, onNew: () => go(null),
   }));
 }
 
@@ -638,6 +645,7 @@ function finish(book, { draft, series, seriesUpdate, seriesIsbns, volumeId }) {
   const current = { ...series, ...seriesUpdate };
   if (!isTrial && session.series) session.series = [...session.series.filter(s => s.id !== series.id), current].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   rememberTitle(session.titles, draft, series.id);
+  session.recent = [series.id, ...session.recent.filter(id => id !== series.id)];
   if (draft.isbn) session.codes.add(draft.isbn);
   follow(book, { step: 'rest', draft, series: current, seriesIsbns, volumeId });
 }
