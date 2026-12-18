@@ -41,12 +41,9 @@ export function safeColor(value, fallback) {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 }
 
-/** Spine width in mm, used when the type is not taken into account (single add and edit in admin). */
-export const DEFAULT_SPINE_WIDTH = 9;
-
 /** Default spine width in mm for a series type. */
 export function defaultSpineWidth(type) {
-  return type === 'light novel' ? 13 : DEFAULT_SPINE_WIDTH;
+  return type === 'light novel' ? 13 : 9;
 }
 
 /** Stored spine width if it is a positive number, otherwise the default for the type. Always a number. */

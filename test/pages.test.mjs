@@ -24,7 +24,7 @@ for (const page of ['index.html', 'admin.html', 'stats.html', 'scan.html']) {
 
 test('admin.html writes spineMm, never the v1 width', () => {
   const html = readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /\bwidth:(?! deleteField\(\))\s*(parse|document|width\b)/);
+  assert.doesNotMatch(html, /\bwidth:\s*(parse|document|width\b|deleteField)/);
   assert.doesNotMatch(html, /\bparseInt\(/);
 });
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publisherByIsbn, registrant } from '../js/publishers.js';
-import { isOtherSeries, seriesGroups } from '../js/seriespick.js';
+import { isOtherSeries } from '../js/seriespick.js';
 
 const S = (id, name, shortName = name, extra = {}) => ({ id, name, shortName, publisher: 'Waneko', ...extra });
 const all = [
@@ -21,19 +21,6 @@ test('isOtherSeries: only a title from a catalogue that is clearly different', (
   const by = id => all.find(s => s.id === id);
   for (const [title, id] of [['Miłość to wojna', 'mw'], ['Kaguya-sama', 'mw'], ['Re: Zero', 'rz'], ['Manga Claymore, wydanie zbiorcze nowe', 'jp']]) assert.equal(other(title, by(id)), false, title);
   assert.ok(other('Persona 5', by('p3')));
-});
-
-const groups = values => seriesGroups({ series: all, similar: [], recent: [], publisher: null, ...values }).map(g => [g.title, g.series.map(s => s.id)]);
-
-test('seriesGroups: similar, session, publisher; nothing twice, no empty groups', () => {
-  assert.deepEqual(groups({}), []);
-  assert.deepEqual(groups({ publisher: 'Nowe' }), []);
-  assert.deepEqual(groups({ similar: [all[4]], recent: ['rz', 'deleted', 'zn', 'jp'], publisher: 'Studio JG' }), [
-    ['Najbardziej podobne', ['jp']], ['Z tej sesji', ['zn', 'rz']], ['Wydawca: Studio JG', ['mw']],
-  ]);
-  assert.deepEqual(groups({ recent: ['p3', 'zn'] }), [['Z tej sesji', ['p3', 'zn']]]);
-  // a series without a publisher never belongs to an unknown one
-  assert.deepEqual(seriesGroups({ series: [S('x', 'X', 'X', { publisher: '' })], similar: [], recent: [], publisher: '' }), []);
 });
 
 test('registrant: the length follows the Polish ranges', () => {

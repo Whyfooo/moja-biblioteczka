@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   escapeHtml, escapeAttr, safeCoverUrl, safeColor,
-  DEFAULT_SPINE_WIDTH, defaultSpineWidth, spineWidth, docsToArray,
+  defaultSpineWidth, spineWidth, docsToArray,
 } from '../js/common.js';
 
 const XSS_PAYLOADS = [
@@ -86,7 +86,6 @@ test('safeColor: only #rrggbb passes', () => {
 });
 
 test('default spine widths by type', () => {
-  assert.equal(DEFAULT_SPINE_WIDTH, 9);
   assert.equal(defaultSpineWidth('light novel'), 13);
   for (const type of ['manga', 'manhwa', 'special', 'other', undefined]) {
     assert.equal(defaultSpineWidth(type), 9);

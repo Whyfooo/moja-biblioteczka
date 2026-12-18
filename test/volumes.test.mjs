@@ -17,13 +17,13 @@ test('parseBulkVolumes: ranges with any spaces around the dash', () => {
   assert.deepEqual(nums('4-4'), [4]);
 });
 
-test('parseBulkVolumes: number and width', () => {
-  assert.deepEqual(parseBulkVolumes('1 12\n2', 9).entries, [{ num: 1, width: 12 }, { num: 2, width: 9 }]);
+test('parseBulkVolumes: number and thickness', () => {
+  assert.deepEqual(parseBulkVolumes('1 12\n2', 9).entries, [{ num: 1, spineMm: 12 }, { num: 2, spineMm: 9 }]);
 });
 
 test('parseBulkVolumes: half volumes and fractional thickness', () => {
   assert.deepEqual(parseBulkVolumes('7\n6.5 12.5\n6\n10.5\n8 9,5', null).entries, [
-    { num: 6, width: null }, { num: 6.5, width: 12.5 }, { num: 7, width: null }, { num: 8, width: 9.5 }, { num: 10.5, width: null },
+    { num: 6, spineMm: null }, { num: 6.5, spineMm: 12.5 }, { num: 7, spineMm: null }, { num: 8, spineMm: 9.5 }, { num: 10.5, spineMm: null },
   ]);
   assert.match(parseBulkVolumes('6,5', 9).errors[0], /z kropką/);
 });
@@ -32,9 +32,9 @@ test('parseBulkVolumes: repeated numbers are merged, the entry from the failed t
   assert.equal(nums('1-13\n2-53').length, 53);
 });
 
-test('parseBulkVolumes: explicit width wins over the default in any order', () => {
+test('parseBulkVolumes: explicit thickness wins over the default in any order', () => {
   for (const raw of ['1-2\n2 12', '2 12\n1-2', '2 12\n1-2\n2', '2 12\n2 12\n1']) {
-    assert.deepEqual(parseBulkVolumes(raw, 9).entries, [{ num: 1, width: 9 }, { num: 2, width: 12 }], raw);
+    assert.deepEqual(parseBulkVolumes(raw, 9).entries, [{ num: 1, spineMm: 9 }, { num: 2, spineMm: 12 }], raw);
   }
 });
 

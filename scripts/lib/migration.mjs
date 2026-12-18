@@ -56,7 +56,7 @@ function documentProblems(collection, { id, data }) {
     const missing = v2Fields.filter(field => !Object.hasOwn(data, field));
     if (missing.length) problems.push(`dokument v2 bez pól: ${missing.join(', ')}`);
     if (collection === 'volumes' && Object.hasOwn(data, 'width')) {
-      problems.push('dokument v2 ma stare pole width (zapis ze starej karty?). Sprawdź numer i grubość, i zapisz tom w panelu');
+      problems.push('dokument v2 ma stare pole width (zapis ze starej karty?). Sprawdź numer i grubość tomu w panelu, a pole width usuń w konsoli Firebase');
     }
   } else {
     const early = v2Fields.filter(field => Object.hasOwn(data, field));

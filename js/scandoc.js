@@ -83,15 +83,6 @@ export function seriesPatch(current, draft, { heightMm, seriesIsbns }) {
   return Object.keys(patch).length ? patch : null;
 }
 
-/** Warnings about volumes the series already has. `volumes` must be a fresh read. */
-export function findDuplicates(volumes, { volNumber, isbn }) {
-  const sameIsbn = isbn ? volumes.find(v => v.isbn === isbn) : undefined;
-  return [
-    ...(volumes.some(v => v.volNumber === volNumber) ? [`Ta seria ma już tom ${volNumber}.`] : []),
-    ...(sameIsbn ? [`Ten ISBN ma już tom ${sameIsbn.volNumber} tej serii.`] : []),
-  ];
-}
-
 /**
  * What one save writes: { volume, newSeries, seriesUpdate }, unused parts are null. `current` is the fresh series, null for a new one.
  * `request`: { volumeId, seriesId, isNewSeries, order, draft, texts, values, seriesIsbns }, where `texts` and `values` come from the form

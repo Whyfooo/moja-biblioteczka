@@ -38,7 +38,7 @@
   .note { font-size: 0.9rem; color: var(--text-dim); overflow-wrap: anywhere; }
   .note strong { color: var(--text); font-weight: 500; }
   .note-error { color: var(--accent); }
-  #format-note { font-size: 0.9rem; color: var(--accent); overflow-wrap: anywhere; margin-bottom: 1rem; }
+  #format-note { font-size: 0.9rem; color: var(--accent); overflow-wrap: anywhere; padding: 1rem 0; }
   .note-ok { color: var(--ok); }
 
   .btn {
@@ -222,7 +222,7 @@ async function loadSeries(force = false) {
     const { current, skipped } = splitByVersion(await fetchSeries());
     Object.assign(session, { series: current, skipped });
     const note = skippedText(skipped.length);
-    $('format-note').textContent = note && `Serie: ${note} Listę pokazuje panel.`;
+    $('format-note').textContent = note && `${note} Listę pokazuje panel.`;
     $('format-note').hidden = !note;
     session.seriesReadAt = Date.now();
   }

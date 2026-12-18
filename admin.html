@@ -394,7 +394,6 @@
 import { db, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
 import { docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl } from "./js/common.js";
-import { deleteField } from "./js/deletefield.js";
 import { FORMAT_HINT, SPINE_HINT, parseFormatMm, parseIsbn, parsePages, parseSpineMm } from "./js/inputs.js";
 import { describeSkipped, requireCurrent, skippedText, splitByVersion } from "./js/docversion.js";
 import { newSeries, newVolume, withManualSources } from "./js/schema.js";
@@ -630,8 +629,8 @@ window.bulkAddVolumes = () => withLockedButton('av-submit', async () => {
 
     showFormMsg('av-msg', 'Zapisywanie...');
     const batch = writeBatch(db);
-    toAdd.forEach(({num,width}) => {
-      batch.set(doc(collection(db,'volumes')), newVolume({seriesId, volNumber:num, spineMm:width}));
+    toAdd.forEach(({num,spineMm}) => {
+      batch.set(doc(collection(db,'volumes')), newVolume({seriesId, volNumber:num, spineMm}));
     });
     await batch.commit();
     added = `Dodano ${count}${skipped.length?`, pominięto ${skipped.length} (już były w serii)`:''}.`;
@@ -844,10 +843,9 @@ window.saveEditVolume = async () => {
   const { values, error } = readVolumeForm();
   if(error) { showFormMsg('ev-msg', error, 'err'); return; }
   try {
-    // Always all v2 fields and no v1 width: schemaVersion 2 on an incomplete document would hide it from the migration.
+    // Always all fields of the format: schemaVersion 2 on an incomplete document would hide it from the migration.
     await updateDoc(doc(db,'volumes',editingVolumeId), {
       ...withManualSources(current, values),
-      width: deleteField(),
       coverUrl: document.getElementById('ev-cover').value.trim(),
       read: document.getElementById('ev-read').value === 'true',
       note: document.getElementById('ev-note').value.trim(),

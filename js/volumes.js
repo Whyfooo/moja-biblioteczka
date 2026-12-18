@@ -33,11 +33,10 @@ export function formatVolumeNumbers(numbers) {
  * Parses the bulk field. Accepted lines: "5", "6.5", "1-13" (whole numbers, spaces around the dash allowed),
  * "5 12.5" (number and spine thickness in mm). A volume number takes only a dot, because "6,5" could mean volumes 6 and 5.
  * Repeated numbers are merged and an explicit thickness beats the default one.
- * Returns { entries: [{ num, width }], errors: [text] }. With any error the caller must not save anything.
- * `width` is the spine thickness. The name stays until phase C, because a cached admin.html may still read it.
+ * Returns { entries: [{ num, spineMm }], errors: [text] }. With any error the caller must not save anything.
  */
-export function parseBulkVolumes(raw, defaultWidth) {
-  const widths = new Map(); // num -> explicit width, or null for the default
+export function parseBulkVolumes(raw, defaultSpineMm) {
+  const thickness = new Map(); // num -> explicit thickness, or null for the default
   const errors = [];
 
   raw.split('\n').forEach((rawLine, index) => {
@@ -50,7 +49,7 @@ export function parseBulkVolumes(raw, defaultWidth) {
       const from = Number(range[1]), to = Number(range[2]);
       if (from > to) return fail('początek zakresu jest większy niż koniec.');
       if (to - from >= MAX_BULK_VOLUMES) return fail(`najwyżej ${MAX_BULK_VOLUMES} tomów naraz.`);
-      for (let num = from; num <= to; num++) if (!widths.has(num)) widths.set(num, null);
+      for (let num = from; num <= to; num++) if (!thickness.has(num)) thickness.set(num, null);
       return;
     }
 
@@ -58,20 +57,20 @@ export function parseBulkVolumes(raw, defaultWidth) {
     const single = line.match(/^(\d{1,6}(?:\.5)?)(?:\s+([\d.,]+))?$/);
     if (!single) return fail('niezrozumiały zapis.');
     const num = Number(single[1]);
-    const width = parseSpineMm(single[2] ?? '');
-    if (width === undefined) return fail(`zła grubość grzbietu: ${SPINE_HINT}.`);
-    const previous = widths.get(num) ?? null;
-    if (width !== null && previous !== null && width !== previous) {
+    const spineMm = parseSpineMm(single[2] ?? '');
+    if (spineMm === undefined) return fail(`zła grubość grzbietu: ${SPINE_HINT}.`);
+    const previous = thickness.get(num) ?? null;
+    if (spineMm !== null && previous !== null && spineMm !== previous) {
       return fail(`tom ${num} ma już w tym wpisie inną grubość (${previous} mm).`);
     }
-    widths.set(num, width ?? previous);
+    thickness.set(num, spineMm ?? previous);
   });
 
-  if (!errors.length && widths.size > MAX_BULK_VOLUMES) {
-    errors.push(`Najwyżej ${MAX_BULK_VOLUMES} tomów naraz, a wpis ma ${widths.size}.`);
+  if (!errors.length && thickness.size > MAX_BULK_VOLUMES) {
+    errors.push(`Najwyżej ${MAX_BULK_VOLUMES} tomów naraz, a wpis ma ${thickness.size}.`);
   }
-  const entries = [...widths]
-    .map(([num, width]) => ({ num, width: width ?? defaultWidth }))
+  const entries = [...thickness]
+    .map(([num, spineMm]) => ({ num, spineMm: spineMm ?? defaultSpineMm }))
     .sort((a, b) => a.num - b.num);
   return { entries, errors };
 }

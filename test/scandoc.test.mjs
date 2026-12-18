@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newDraft } from '../js/scanflow.js';
-import { checkNewSeries, findDuplicates, formTexts, planSave, readFields, seriesDocument, seriesPatch, volumeDocument } from '../js/scandoc.js';
+import { checkNewSeries, formTexts, planSave, readFields, seriesDocument, seriesPatch, volumeDocument } from '../js/scandoc.js';
 
 const VOL = '9788365229939', SERIES = '9788365229878', OTHER = '9788374711678';
 const draft = newDraft({ isbn: VOL, source: 'bn', pages: 162, heightMm: 200 });
@@ -67,12 +67,6 @@ test('readFields: values, empty fields, messages for bad ones', () => {
 test('checkNewSeries: name, type and language are required', () => {
   assert.deepEqual(Object.keys(checkNewSeries({ name: ' ', type: '', lang: '' })), ['name', 'type', 'lang']);
   assert.deepEqual(checkNewSeries({ name: 'L', type: 'manga', lang: 'PL' }), {});
-});
-
-test('findDuplicates: number and ISBN', () => {
-  const volumes = [{ volNumber: 6, isbn: null }, { volNumber: 7, isbn: VOL }];
-  assert.equal(findDuplicates(volumes, { volNumber: 6, isbn: VOL }).length, 2);
-  assert.deepEqual(findDuplicates(volumes, { volNumber: 8, isbn: null }), []);
 });
 
 test('formTexts: every value is a text the parsers accept, unknown ones are empty', () => {

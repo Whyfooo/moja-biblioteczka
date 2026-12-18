@@ -140,31 +140,6 @@ export function pickScreen({ drafts, onPick, onNone }) {
     actions(button('Żaden z nich', onNone)));
 }
 
-// Kept for pages still in the Pages cache (v1.11), the current one is in js/seriesview.js. Remove with phase C.
-/** `search(text)` returns the matching series. Suggestions are shown only until something is typed. */
-export function seriesScreen({ title, suggested, search, onPick, onNew, onCancel }) {
-  const input = h('input', { id: 'series-search', type: 'search', autocomplete: 'off', placeholder: 'Szukaj w swoich seriach', 'aria-label': 'Szukaj serii' });
-  const results = h('div');
-  const item = s => choice(() => onPick(s), spine(s), s.name, seriesMeta(s));
-  const render = () => {
-    const found = search(input.value);
-    const hints = input.value.trim() ? [] : suggested;
-    const rest = found.filter(s => !hints.includes(s));
-    results.replaceChildren(...[
-      hints.length && h('h2', {}, 'Najbardziej podobne'),
-      hints.length && h('ul', { class: 'choices choices-hint' }, ...hints.map(item)),
-      hints.length && h('h2', {}, 'Wszystkie serie'),
-      rest.length ? h('ul', { class: 'choices' }, ...rest.map(item)) : h('p', { class: 'note' }, 'Nie masz takiej serii. Dodaj nową.'),
-    ].filter(Boolean));
-  };
-  input.addEventListener('input', render);
-  render();
-  return screen('Która to seria?',
-    title && h('p', { class: 'note' }, 'Na okładce: ', h('strong', {}, title)),
-    h('div', { class: 'search' }, input), results,
-    actions(button('Anuluj', onCancel), button('Nowa seria', onNew, 'btn-main')));
-}
-
 // ---- FORM ----
 export function field({ id, label, hint, value = '', wide = false, ...attributes }) {
   const input = h('input', { id, type: 'text', autocomplete: 'off', 'aria-describedby': `${id}-info`, ...attributes });
