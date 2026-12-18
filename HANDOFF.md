@@ -1,6 +1,6 @@
 # HANDOFF: Moja Biblioteczka
 
-Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
+Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
 
 ## Stan
 
@@ -19,7 +19,7 @@ Stan na 17.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 2, faza A: strony czytają v1 i v2, zapisują v2 (v1.8), skrypt migracji, wycofanie (`docs/ETAP-2.md`) | zrobione i wypchnięte przez właściciela (`origin/main` = `95784c8`) |
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
 | Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
-| Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). **Otwarte:** kod kreskowy z podglądu nie odczytał się ani razu. Przyczyna znaleziona, poprawka (v1.11) gotowa lokalnie, czeka na push i test na telefonie. Opis w „Etap 4b” |
+| Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -310,11 +310,11 @@ i 21 pozostałych tomów (18 z ISBN-em).
 
 - **Runda 1 (v1.10.1, zrobiona):** skaner mówi, gdy przeglądarka nie ma czytnika albo czytanie zgłasza błędy; po błędach próbuje dalej (wcześniej kończył po cichu).
   W trybie próbnym pod podglądem jest panel `js/previewdiag.js`: próby w całej klatce i w wycinku wokół ramki, wycinek piksel w piksel, kamera, ostrość, zoom, ostatni błąd i ten sam czytnik na zdjęciu z aparatu.
-- **Runda 2 (v1.11, kod gotowy, czeka na telefon):** podgląd czyta tylko wycinek wokół ramki (`js/codearea.js`). Cała klatka jest już tylko w panelu, co 5. próba, dla porównania.
+- **Runda 2 (v1.11, potwierdzona na telefonie 18.12.2026, wyniki w `docs/ETAP-4B.md`):** podgląd czyta tylko wycinek wokół ramki (`js/codearea.js`). Cała klatka jest już tylko w panelu, co 5. próba, dla porównania.
   Zdjęcie tyłu z „Zrób zdjęcie” i z „Pstryk” telefon najpierw przeszukuje wycinkami; znaleziony kod idzie prosto do `/lookup`, bez Mistrala.
 - **Decyzje techniczne:** sama zmniejszona kopia zdjęcia odrzucona, bo kod nadal zajmowałby w niej małą część obrazu. Kod ze zdjęcia liczy się po dwóch zgodnych odczytach. Po 3 s zdjęcie idzie do Mistrala.
   Gdy katalogi nie wskażą tomu po kodzie (pod kodem jest ISBN serii albo tom jest nowością), zdjęcie czyta jednak Mistral, bo numery wydrukowane obok mogą pomóc.
-- **Sprawdzone** tylko na sztucznym czytniku i kamerze w Firefoksie (`tmp/atrapa/s5.mjs`) i testami Node.
+- **Sprawdzone** na sztucznym czytniku i kamerze w Firefoksie (`tmp/atrapa/s5.mjs`), testami Node i na telefonie właściciela (tryb próbny): 7 tomów z podglądu, 2 ze zdjęcia.
 
 **Nie zgłoszono wyniku:** ostrzeżenie przy nowej serii „Tokyo Ghul”, tryb samolotowy, odległość przy ramce.
 
@@ -363,7 +363,7 @@ i 21 pozostałych tomów (18 z ISBN-em).
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Etap 4b: test odczytu kodów na telefonie (v1.11), zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+7. Etap 4b: zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
 
 ## Commity
 
@@ -431,4 +431,4 @@ i 21 pozostałych tomów (18 z ISBN-em).
 | `4cc5f3c` | 17.12.2026 | 4b: komunikaty o braku i awarii czytnika kodów |
 | `1493216` | 17.12.2026 | 4b: diagnostyka podglądu w trybie próbnym, v1.10.1 |
 | `35c62ca` | 17.12.2026 | 4b: kody czytane z wycinków podglądu i zdjęcia, v1.11 |
-| (ten commit) | 17.12.2026 | 4b: „Pstryk” też najpierw szuka kodu |
+| `bfc6dbb` | 17.12.2026 | 4b: „Pstryk” też najpierw szuka kodu |

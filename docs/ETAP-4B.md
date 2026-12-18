@@ -1,6 +1,6 @@
 # Etap 4b: uzupełnianie tomów z bazy i tom po ISBN-ie serii
 
-**Status (17.12.2026):** wdrożony i przetestowany na telefonie. Kod kreskowy z podglądu nie odczytał się ani razu; przyczyna znaleziona, poprawka w v1.11 czeka na test.
+**Status (18.12.2026):** wdrożony i przetestowany na telefonie. Kod kreskowy z podglądu i ze zdjęcia czyta się sam od v1.11. Ulepszenia po tych testach: v1.12, opis na końcu.
 
 ## Kontekst
 
@@ -190,6 +190,21 @@ Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, 
 2. „Zrób zdjęcie” z bliska i całej tylnej okładki. W panelu: kod, liczba wycinków i czas.
 3. „Pstryk” z kodem poza ramką: kod powinien się znaleźć, a po zapisie ten sam tom nie może zeskanować się drugi raz.
 4. Zdjęcie bez kodu, np. przodu: po najwyżej ok. 3 s czyta Mistral, jak dawniej.
+
+**Wyniki testów v1.11 (18.12.2026, telefon, tryb próbny, zgłoszone przez właściciela):**
+
+| Test | Wynik |
+|---|---|
+| Podgląd, wycinek wokół ramki | **działa, kod łapie się sam:** Puste Granice 3, Bakemonogatari 1, Sposób na pięcioraczki 1, Kraina klejnotów 1, Bleach 71, Higehiro 5, Chainsaw Man 23 |
+| Podgląd, cała klatka (porównanie) | nadal 0 odczytów |
+| Kod na zdjęciu, Kraina klejnotów (1152 × 2048) | działa: 25 wycinków, 246 ms |
+| Kod na zdjęciu, Centuria (3000 × 4000) | działa: 2 wycinki, 233 ms |
+| ERASED 1 (`9788380012080`) z celowo złą serią „Seraph of the End” | **brak ostrzeżenia**, ekran uzupełniania Seraph of the End 1 z danymi ERASED |
+| Przód Chainsaw Mana, Mistral | **zły tytuł:** „Tatsuki Fujimoto” (autor) |
+| Przód Zewu Nocy, Mistral | **zły tytuł:** „New Game!” (prawdopodobnie reklama na okładce) |
+| Nowości nieznane BN (Chainsaw Man 23, najnowszy Zew Nocy) | serię trzeba szukać w całej liście |
+
+Nie zgłoszono wyniku: czy poprzedni tom nie skanuje się drugi raz, „Pstryk” z kodem poza ramką, czas przy zdjęciu bez kodu.
 
 ## Kroki i commity
 
