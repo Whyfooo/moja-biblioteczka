@@ -1,6 +1,6 @@
 # Etap 4c: kolejność serii przy nowościach
 
-**Status (18.12.2026): kod gotowy (v1.13), czeka na push właściciela i test na telefonie.**
+**Status (18.12.2026): etap zamknięty.** Wersja v1.13 wdrożona i przetestowana na telefonie.
 
 ## Cel
 
@@ -39,3 +39,13 @@ Po pushu i 15 minutach przerwy, w `scan.html?proba=1`:
 | 3 | nowość z tomem 2 ze Studio JG | bez grupy „Pasuje”, serie z samym tomem 1 na początku grup |
 | 4 | „Zmień” serię w formularzu, potem „Anuluj” | formularz wraca z wpisanym tekstem |
 | 5 | ERASED 1 | jak dotąd, bez wyraźnego opóźnienia |
+
+**Wyniki (18.12.2026, telefon, tryb próbny, zgłoszone przez właściciela):**
+
+| Test | Wynik |
+|---|---|
+| Zew Nocy 20: kod z podglądu, numer wpisany ręcznie | działa: seria pierwsza, w grupie „Pasuje: kolejny tom 20” |
+| „Pałąc z tobą na tyłach sklepu” | działa: „Najbardziej podobne” na górze, potem „Z tej sesji” i „Ten sam prefiks ISBN” |
+| Uzupełnianie istniejących tomów | działa bez zmian |
+
+Nie zgłoszono osobno wyniku punktów 2, 3 i 4.
