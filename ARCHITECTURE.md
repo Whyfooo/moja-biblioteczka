@@ -1,6 +1,6 @@
 # Architektura: Moja Biblioteczka
 
-Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
+Stan na 18.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
 
 ## Struktura plików
 
@@ -21,7 +21,9 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/shelves.js` | Kolejność serii: `moveSeries` (przeciąganie), `nextOrder`, `parseOrder`. Bez importów. |
 | `js/scanflow.js` | Skaner, czysta logika: sprawdzanie odpowiedzi, następny krok, `ScanError` i wszystkie komunikaty błędów. |
 | `js/openlibrary.js`, `js/seriesmatch.js` | Czyste: odczyt odpowiedzi Open Library; dopasowanie serii po ISBN i nazwie, wyszukiwanie, zapis wydawcy. |
-| `js/seriespick.js`, `js/publishers.js` | Czyste: ręczny wybór serii. Czy katalog podaje inną serię (`isOtherSeries`), grupy na górze listy (`seriesGroups`); wydawca po prefiksie ISBN (`publisherByIsbn`, tabela prefiksów policzona w BN). |
+| `js/seriespick.js`, `js/publishers.js` | Czyste: ręczny wybór serii. Czy katalog podaje inną serię (`isOtherSeries`); `seriesGroups` zostaje tylko dla stron z cache Pages; wydawca po prefiksie ISBN (`publisherByIsbn`, tabela prefiksów policzona w BN). |
+| `js/seriesrank.js` | Czyste: grupy na górze listy serii (`rankSeries`): kolejny tom, podobne, z sesji, ten sam prefiks ISBN, wydawca. |
+| `js/volumeindex.js` | Numery i ISBN-y wszystkich tomów, czytane raz na sesję, z limitem czekania 3 s. Tylko do kolejności listy serii. |
 | `js/seriesview.js` | Ekrany wyboru serii: lista z grupami i pytanie przy niezgodnej serii. Stary `seriesScreen` w `js/scanview.js` zostaje tylko dla stron z cache Pages. |
 | `js/scandoc.js` | Czyste: pola formularza skanera → dokumenty v2 i plan zapisu (`planSave`). |
 | `js/scanview.js` | Ekrany skanera: dane i funkcje na wejściu, element DOM na wyjściu. Tylko `textContent`. |
@@ -35,7 +37,7 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -114,11 +116,12 @@ Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, 
 `follow(book, krok)` wykonuje po kolei funkcje ze `STEPS`, każda zwraca następny krok, aż trafi na ekran ze `SCREENS`:
 
 `shrink → scan → lookup → openlibrary → form → match (→ check → match) → volumes → existing → edit albo complete`, a po drodze `pick` (kilka książek),
-`front → askFront` (zdjęcie przodu albo numer) i `chooseSeries` (wraca do `volumes`). Kod z podglądu zaczyna od razu od `lookup`.
+`front → askFront` (zdjęcie przodu albo numer) i `rank → chooseSeries` (ręczny wybór serii, wraca do `volumes`). Kod z podglądu zaczyna od razu od `lookup`.
 `volumes` pobiera listę serii z BN, `existing` szuka tomu w bazie (także `conflict` i `several`). Po zapisie `rest → offer albo next`. Który krok po czym następuje, decydują czyste funkcje z `js/scanflow.js`.
 
 - `book` to stan jednej książki: co już wiadomo (`draft`), odczyt przodu (`front`), lista serii, ID do zapisu. Następny tom tworzy nowy.
 - `session` to stan między tomami, do odświeżenia strony: lista serii (10 min), pamięć tytułów, ostatnio użyte serie (`recent`), listy z BN, licznik, podgląd włączony.
+- `rank` dokłada do listy serii tomy z `js/volumeindex.js`. To podpowiedź, która może być niepełna lub nieaktualna: **niczego z niej nie zapisywać ani nie rozstrzygać** (od tego jest `existing`). Każdy nowy zapis tomu w skanerze woła `noteVolume`.
 - `draft.titleSource` mówi, skąd jest tytuł. `source` się do tego nie nadaje, bo dotyczy stron i wysokości, a zmienia je lista serii.
 - Każdy ręczny wybór serii idzie przez `useSeries`, które w razie niezgodności pyta. Nowe miejsce z wyborem serii też musi z niej korzystać.
 - Zmiana numeru lub serii w formularzu wraca do kroku `volumes` z tekstami pól (`texts`) i propozycjami, od których zaczęły (`base`). `mergeTexts` zostawia to, co wpisał właściciel.
@@ -219,7 +222,7 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - Indeks `volumes: seriesId ↑, volNumber ↑` musi istnieć, inaczej zakładka „Tomy” w adminie nie wczyta się.
 - Seria z tomami nie może zostać usunięta. Panel sprawdza to świeżym odczytem przez `js/serverdata.js`, nie listą w pamięci.
 - Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
-- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
+- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js`, `js/volumeindex.js` i `js/deletefield.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
 - Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki

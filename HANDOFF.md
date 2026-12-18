@@ -21,6 +21,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
+| Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **kod gotowy 18.12.2026, czeka na push właściciela** i test na telefonie. Opis w „Etap 4c” |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -28,7 +29,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (179 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (188 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -336,6 +337,16 @@ i 21 pozostałych tomów (18 z ISBN-em).
 
 **Narzędzia (lokalne):** `s3.mjs` (uzupełnianie), `s4.mjs` (kody kreskowe), `shots4b.mjs` (podglądy), `real4.mjs` z `REAL=1` (odczyt prawdziwej bazy, potrzebuje `tmp/csm-list.json`).
 
+## Etap 4c: kolejność serii przy nowościach (18.12.2026)
+
+Opis, decyzje właściciela, liczby i lista testów: `docs/ETAP-4C.md`. Format danych, zapis, Worker i zależności bez zmian.
+
+- **`js/seriesrank.js`** (czysty): kolejność grup. **`js/volumeindex.js`**: numery i ISBN-y wszystkich tomów, czytane raz na sesję, tylko jako podpowiedź.
+- **Prefiks nie wystarczył:** wśród serii z `8434` Zew Nocy ma najstarszy ISBN. Na górę wynosi go numer tomu.
+- **Decyzje techniczne:** nowy krok `rank` czyta tomy przed listą serii, także po „Zmień” w formularzu. `seriesGroups` w `js/seriespick.js` zostaje tylko dla stron z cache Pages.
+- **Niezrobione:** `publisherByIsbn` nadal nie uczy się wydawcy z ISBN-ów tomów. Nowy prefiks spoza tabeli i tak działa w grupie „Ten sam prefiks ISBN”.
+- **Sprawdzone:** testy Node; w Firefoksie na atrapie `s1`–`s7.mjs` (`s7`: 37 serii, zapis i następny tom, błąd i zawieszenie odczytu). Na prawdziwej bazie i telefonie jeszcze nie.
+
 ## Propozycje
 
 - **Szacowanie grzbietu (po zebraniu stron w etapie 4b):** pary (zmierzona grubość, liczba stron) dają mm na stronę, osobno dla wydawcy.
@@ -349,10 +360,6 @@ i 21 pozostałych tomów (18 z ISBN-em).
   - **Tomy, które już są w bazie (wymaganie właściciela):** zdjęcie grzbietu musi dać się dodać i podmienić bez usuwania i ponownego dodawania danych:
     przez skan istniejącego tomu (opcja „Uzupełnij ten tom”, połączona z etapem 4b) oraz z poziomu panelu lub popupu tomu.
 - **Czytanie kodów w Firefoksie:** tam nie ma `BarcodeDetector`; ewentualnie ZXing w przypiętej wersji skopiowanej do repo. W Chrome na Androidzie kod jest od etapu 4b, a od v1.11 czyta z wycinka obrazu.
-- **Drobne ulepszenie skanera (właściciel, 18.12.2026):** `publisherByIsbn` uczy się prefiksów także z ISBN-ów tomów w bazie, nie tylko z `seriesIsbns` i tabeli,
-  a seria, której tom ma ten sam prefiks, trafia do grupy „Z tej serii / wydawcy”.
-  - Takie serie powinny stać przed resztą wydawcy. Samo rozpoznanie wydawcy nie wystarczy: Zew Nocy 19 ma w bazie `9788384340196`, więc „Zew Nocy” wyszedłby na górę zamiast na 36. miejsce.
-  - Skaner czyta dziś tylko serie, więc potrzebny będzie odczyt ISBN-ów tomów (raz na sesję).
 - **Filtr serii w panelu z wpisywaniem / wyszukiwaniem** zamiast samej listy rozwijanej, bo serii jest ponad 100 (właściciel, 15.12.2026).
 - **Wybór regału przy dodawaniu serii.** Dziś nowa seria nie ma `bookcase`, więc zawsze ląduje na końcu regału z najmniejszą liczbą serii,
   a pole „Kolejność” prawie nic nie zmienia (właściciel, 15.12.2026).
@@ -455,4 +462,7 @@ i 21 pozostałych tomów (18 z ISBN-em).
 | `6f506d0` | 18.12.2026 | Worker: pole `author`, tytuł bez autora i reklam |
 | `3e12387` | 18.12.2026 | 4b: nowości: numer ręcznie, serie z sesji i wydawcy na górze |
 | `a3ac38b` | 18.12.2026 | 4b: v1.12, dokumenty |
-| (ten commit) | 18.12.2026 | Wyniki testów v1.12, etap 4b zamknięty |
+| `e16a67d` | 18.12.2026 | Wyniki testów v1.12, etap 4b zamknięty |
+| `0c6fa3c` | 18.12.2026 | 4c: `js/seriesrank.js` z testami |
+| `bcbe806` | 18.12.2026 | 4c: odczyt tomów raz na sesję, nowa kolejność w skanerze |
+| (ten commit) | 18.12.2026 | 4c: v1.13, dokumenty |
