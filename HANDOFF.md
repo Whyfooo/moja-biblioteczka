@@ -20,6 +20,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 2, faza B: migracja bazy (`scripts/migrate-v2.mjs --apply`) | **zrobione 16.12.2026** przez właściciela: 711/711 dokumentów, ponowny dry-run 0 zmian |
 | Etap 4: skaner tomów `scan.html` (`docs/ETAP-4.md`) | **zrobione 17.12.2026** (v1.9): Worker wdrożony, strona wypchnięta (`origin/main` = `3302365`), testy na telefonie (Chrome, Android) zaliczone. Wyniki w „Etap 4” |
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
+| Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **kod gotowy lokalnie 18.12.2026**, czeka na deploy Workera, push i test na telefonie (lista w `docs/ETAP-4B.md`) |
 | Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron | do zrobienia, nie wcześniej niż 23.12.2026 (tydzień po fazie B) |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
@@ -27,7 +28,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (160 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (179 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -38,7 +39,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
 - Migracja do v2: `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
   `--apply` użyte raz na produkcji 16.12.2026 (711 zmian). Wynik: „Etap 2” niżej.
-- Worker: w `worker/` `npm install`, `npm test` (68 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
+- Worker: w `worker/` `npm install`, `npm test` (69 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
 ## Worker na produkcji
@@ -316,6 +317,17 @@ i 21 pozostałych tomów (18 z ISBN-em).
   Gdy katalogi nie wskażą tomu po kodzie (pod kodem jest ISBN serii albo tom jest nowością), zdjęcie czyta jednak Mistral, bo numery wydrukowane obok mogą pomóc.
 - **Sprawdzone** na sztucznym czytniku i kamerze w Firefoksie (`tmp/atrapa/s5.mjs`), testami Node i na telefonie właściciela (tryb próbny): 7 tomów z podglądu, 2 ze zdjęcia.
 
+**Ulepszenia po testach v1.11 (v1.12, 18.12.2026)**, opis i lista testów w `docs/ETAP-4B.md`. Format danych bez zmian. Decyzje techniczne:
+- **Próg niezgodności:** 0.55 jak w podpowiedziach, ale 0.7 dla nazw krótszych niż 10 znaków, bo „Seraph” (skrót w bazie) i „Erased” mają 0.6. Sprawdzone na 103 nazwach z kopii:
+  żadna własna nazwa nie daje fałszywego pytania. Bez pytania przechodzą tylko bliskie nazwy, np. dwie Toradory, dwa Tokyo Ghoule i para „Piekielny Raj” / „Gokurakugai”.
+- **Niezgodność liczy się za każdym razem z tytułu i serii**, nie jest zapamiętaną flagą, więc ISBN serii jest odznaczony także przy kolejnych tomach i przy serii rozpoznanej po ISBN-ie tomu.
+- **Prefiksy wydawców** w `js/publishers.js` są policzone ze wszystkich rekordów BN tych wydawców. Numery z mniej niż 9 rekordów pominięte (głównie błędy w katalogu). Tenko nie ma tam rekordów.
+  Nowy prefiks działa sam, gdy seria z nim ma zapisany `seriesIsbns`; inaczej trzeba go dopisać.
+- **Numer wpisany ręcznie** omija Mistrala po kodzie z podglądu i po wpisanym ISBN-ie. Po zdjęciu tyłu Mistral nadal czyta numery obok kodu (`needsPrintedNumbers`), bo ISBN serii z okładki wskazuje serię bez pytania.
+- Pole `author` zwraca Worker, strona go nie używa, więc kolejność deployu i pushu jest dowolna.
+- Sprawdzone: testy Node (strona i Worker), `typecheck`, wszystkie scenariusze w Firefoksie na atrapie (`s1`–`s6.mjs`, można równolegle z różnymi `PORT` i `BIDI_PORT`).
+  **Nowego promptu nie sprawdzono na prawdziwym Mistralu.**
+
 **Nie zgłoszono wyniku:** ostrzeżenie przy nowej serii „Tokyo Ghul”, tryb samolotowy, odległość przy ramce.
 
 **Ograniczenia:** BN nie ma tomu 23 Chainsaw Mana. Seria z dwoma ISBN-ami serii pyta BN tylko o jeden. Wysokość serii pochodzi z pierwszego uzupełnionego tomu.
@@ -363,7 +375,7 @@ i 21 pozostałych tomów (18 z ISBN-em).
 4. Błędy B1, B3, B4 (pusta nazwa serii), B7.
 5. Telefon (M1–M2).
 6. Funkcje a → b → c → d (ISBN, metadane, szacowanie grzbietu, planer półek).
-7. Etap 4b: zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
+7. Etap 4b: test v1.12 na telefonie, zbieranie stron, potem szacowanie grzbietu. Etap „Obrazy”: kolejność do ustalenia.
 
 ## Commity
 
@@ -432,3 +444,8 @@ i 21 pozostałych tomów (18 z ISBN-em).
 | `1493216` | 17.12.2026 | 4b: diagnostyka podglądu w trybie próbnym, v1.10.1 |
 | `35c62ca` | 17.12.2026 | 4b: kody czytane z wycinków podglądu i zdjęcia, v1.11 |
 | `bfc6dbb` | 17.12.2026 | 4b: „Pstryk” też najpierw szuka kodu |
+| `65dec12` | 18.12.2026 | Wyniki testów v1.11 na telefonie |
+| `e664232` | 18.12.2026 | 4b: pytanie przy niezgodnej serii |
+| `6f506d0` | 18.12.2026 | Worker: pole `author`, tytuł bez autora i reklam |
+| `3e12387` | 18.12.2026 | 4b: nowości: numer ręcznie, serie z sesji i wydawcy na górze |
+| (ten commit) | 18.12.2026 | 4b: v1.12, dokumenty |

@@ -21,6 +21,8 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/shelves.js` | Kolejność serii: `moveSeries` (przeciąganie), `nextOrder`, `parseOrder`. Bez importów. |
 | `js/scanflow.js` | Skaner, czysta logika: sprawdzanie odpowiedzi, następny krok, `ScanError` i wszystkie komunikaty błędów. |
 | `js/openlibrary.js`, `js/seriesmatch.js` | Czyste: odczyt odpowiedzi Open Library; dopasowanie serii po ISBN i nazwie, wyszukiwanie, zapis wydawcy. |
+| `js/seriespick.js`, `js/publishers.js` | Czyste: ręczny wybór serii. Czy katalog podaje inną serię (`isOtherSeries`), grupy na górze listy (`seriesGroups`); wydawca po prefiksie ISBN (`publisherByIsbn`, tabela prefiksów policzona w BN). |
+| `js/seriesview.js` | Ekrany wyboru serii: lista z grupami i pytanie przy niezgodnej serii. Stary `seriesScreen` w `js/scanview.js` zostaje tylko dla stron z cache Pages. |
 | `js/scandoc.js` | Czyste: pola formularza skanera → dokumenty v2 i plan zapisu (`planSave`). |
 | `js/scanview.js` | Ekrany skanera: dane i funkcje na wejściu, element DOM na wyjściu. Tylko `textContent`. |
 | `js/photo.js` | Zmniejszanie zdjęcia przez `<img>` i canvas, kamera. |
@@ -33,7 +35,7 @@ Stan na 17.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -116,7 +118,9 @@ Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, 
 `volumes` pobiera listę serii z BN, `existing` szuka tomu w bazie (także `conflict` i `several`). Po zapisie `rest → offer albo next`. Który krok po czym następuje, decydują czyste funkcje z `js/scanflow.js`.
 
 - `book` to stan jednej książki: co już wiadomo (`draft`), odczyt przodu (`front`), lista serii, ID do zapisu. Następny tom tworzy nowy.
-- `session` to stan między tomami, do odświeżenia strony: lista serii (10 min), pamięć tytułów, listy z BN, licznik, podgląd włączony.
+- `session` to stan między tomami, do odświeżenia strony: lista serii (10 min), pamięć tytułów, ostatnio użyte serie (`recent`), listy z BN, licznik, podgląd włączony.
+- `draft.titleSource` mówi, skąd jest tytuł. `source` się do tego nie nadaje, bo dotyczy stron i wysokości, a zmienia je lista serii.
+- Każdy ręczny wybór serii idzie przez `useSeries`, które w razie niezgodności pyta. Nowe miejsce z wyborem serii też musi z niej korzystać.
 - Zmiana numeru lub serii w formularzu wraca do kroku `volumes` z tekstami pól (`texts`) i propozycjami, od których zaczęły (`base`). `mergeTexts` zostawia to, co wpisał właściciel.
 - `draft.fromList` mówi, które dane przyszły z listy serii, żeby zmiana numeru je cofnęła (`withNumber`).
 - Zdjęcie tyłu (z aparatu i z „Pstryk”): krok `code` szuka kodu w telefonie. Znaleziony idzie prosto do `lookup`, a `book.unread` pamięta zdjęcie. Gdy katalogi nie wskażą tomu (`needsPrintedNumbers`), zdjęcie czyta jednak Mistral.
@@ -132,6 +136,8 @@ Niezmienniki skanera:
 - ID tomu i nowej serii powstają raz na książkę, przed pierwszą próbą zapisu. Ponowienie nadpisuje ten sam dokument, zamiast robić duplikat.
 - Tryb próbny (`?proba=1`) nigdy nie wywołuje `saveScan`, `saveCompletion` ani `saveRows`.
 - Do `seriesIsbns` trafia tylko numer, który BN uznaje za ISBN serii, i tylko za zgodą właściciela w formularzu.
+- Gdy tytuł z katalogu wyraźnie nie pasuje do serii, zgoda na zapis jej ISBN-u jest domyślnie odznaczona (`proposals`), a zgoda dana przy jednej serii nie przechodzi na inną.
+- Tytuł ze zdjęcia nie trafia do pamięci tytułów (`rememberTitle`): może być autorem albo reklamą i skierowałby inne książki do złej serii.
 - Token idzie tylko do Workera, nigdy do Open Library.
 
 Jak dodać krok: funkcja w `STEPS` (zwraca `{ step, ... }`), napis w `STEP_TEXT`, ewentualny ekran w `SCREENS` i `js/scanview.js`.

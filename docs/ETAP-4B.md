@@ -206,6 +206,30 @@ Używam istniejących `withManualSources`, `seriesPatch`, `fetchSeriesVolumes`, 
 
 Nie zgłoszono wyniku: czy poprzedni tom nie skanuje się drugi raz, „Pstryk” z kodem poza ramką, czas przy zdjęciu bez kodu.
 
+## Ulepszenia po testach (v1.12, 18.12.2026)
+
+Decyzje właściciela są oznaczone (W).
+
+1. **Niezgodna seria:** gdy BN albo Open Library podaje wyraźnie inny tytuł niż ręcznie wybrana seria, skaner pyta „Katalog podaje serię X, wybrałeś Y. Na pewno?”.
+   - Po „Tak, to ta seria” pamięta skojarzenie tytułu z serią tylko do odświeżenia strony (W).
+   - ISBN serii jest wtedy domyślnie odznaczony, także przy kolejnych tomach z tej sesji (W). Zapisze się tylko po ręcznym zaznaczeniu.
+   - Tytuł odczytany ze zdjęcia nie wywołuje pytania i nie trafia do pamięci sesji, bo może być autorem albo reklamą.
+2. **Mistral:** osobne pole `author`, w prompcie zakaz brania autora i reklam za tytuł. Tytuł równy autorowi Worker zamienia na `null`. **Wymaga deployu Workera.**
+3. **Nowości:** gdy katalogi nie znają ISBN-u, na ekranie przodu można wpisać numer tomu (W). Na liście serii na górze są kolejno: podobne tytuły (W), serie z tej sesji, serie wydawcy rozpoznanego po prefiksie ISBN.
+
+**Test na telefonie** (deploy Workera, push, 15 minut przerwy), w `scan.html?proba=1`:
+
+| # | Co zrobić | Oczekiwane |
+|---|---|---|
+| 1 | ERASED 1, wybrać „Seraph of the End” | pytanie; „Wybierz inną” wraca do listy |
+| 2 | to samo, „Tak, to ta seria” | ekran tomu; jeśli jest „Zapamiętaj ISBN serii”, to odznaczone |
+| 3 | Kraina klejnotów 1 i druga seria o nazwie jak w BN | bez pytania |
+| 4 | seria, którą katalog nazywa inaczej niż Ty (np. Oregairu) | jedno pytanie na sesję, drugi tom bez pytania |
+| 5 | przód Chainsaw Mana 23 | tytuł „Chainsaw Man” albo brak tytułu, nigdy „Tatsuki Fujimoto” |
+| 6 | przód najnowszego Zewu Nocy | tytuł „Zew Nocy” albo brak tytułu, nie „New Game!” |
+| 7 | najnowszy Zew Nocy: kod z podglądu, numer wpisany ręcznie | grupa „Wydawca: Studio JG” na górze, seria jednym stuknięciem, bez Mistrala |
+| 8 | po nim drugi nieznany tom | „Zew Nocy” w grupie „Z tej sesji” |
+
 ## Kroki i commity
 
 Testy przed każdym commitem, bez push i deployu.
