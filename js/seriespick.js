@@ -15,6 +15,7 @@ export function isOtherSeries(draft, series) {
 }
 
 /**
+ * Replaced by rankSeries in js/seriesrank.js, kept only for a scan.html from the cache of Pages.
  * Groups for the top of the series list: [{ title, series }], without empty ones and without repeated series. `similar` come from
  * suggestSeries, `recent` are the IDs of the series used in this session, the last one first, `publisher` is in the owner's spelling or null.
  */

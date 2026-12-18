@@ -1,7 +1,7 @@
 // Screens of scan.html for choosing a series. Same rules as js/scanview.js: data and callbacks in, DOM out, text only through textContent.
 import { SOURCES, actions, button, choice, h, screen, seriesMeta, spine } from './scanview.js';
 
-/** `search(text)` returns the matching series. `groups` come from seriesGroups and are shown only until something is typed. */
+/** `search(text)` returns the matching series. `groups` come from rankSeries and are shown only until something is typed. */
 export function seriesScreen({ title, groups, search, onPick, onNew, onCancel }) {
   const input = h('input', { id: 'series-search', type: 'search', autocomplete: 'off', placeholder: 'Szukaj w swoich seriach', 'aria-label': 'Szukaj serii' });
   const results = h('div');

@@ -180,9 +180,11 @@ import { fetchSeries, newId, previewScan, saveScan } from "./js/scansave.js";
 import { busyScreen, doneScreen, errorScreen, formScreen, liveScreen, photoScreen, pickScreen } from "./js/scanview.js";
 import { matchPublisher, rememberTitle, rememberedSeries, searchSeries, seriesByIsbn, suggestSeries } from "./js/seriesmatch.js";
 import { publisherByIsbn } from "./js/publishers.js";
-import { isOtherSeries, seriesGroups } from "./js/seriespick.js";
+import { isOtherSeries } from "./js/seriespick.js";
+import { rankSeries } from "./js/seriesrank.js";
 import { mismatchScreen, seriesScreen } from "./js/seriesview.js";
 import { nextOrder } from "./js/shelves.js";
+import { loadVolumeIndex, noteVolume, volumeIndex } from "./js/volumeindex.js";
 import { volumesWord, parseVolumeNumber } from "./js/volumes.js";
 
 const $ = id => document.getElementById(id);
@@ -388,8 +390,11 @@ const STEPS = {
     if (!matches.length && draft.unclearIsbns.length) return { step: 'check', draft };
     const remembered = !matches.length && rememberedSeries(session.titles, draft, book.series);
     if (remembered) return { step: 'volumes', draft, series: remembered };
-    return { step: 'chooseSeries', draft, suggested: matches.length ? matches : suggestSeries(book.series, draft.title) };
+    return { step: 'rank', draft, suggested: matches.length ? matches : suggestSeries(book.series, draft.title) };
   },
+
+  /** The stored volumes help to order the series list. Never fails: without them the list is only less clever. */
+  rank: async (book, next) => ({ ...next, step: 'chooseSeries', volumes: await volumeIndex() }),
 
   /**
    * With the number and the series ISBN the library knows the volume. From here on a step also carries `series` (null = a new one), `matched`
@@ -440,6 +445,7 @@ const STEPS = {
 const SCREENS = {
   askFront(book, { draft, badIsbns }) {
     const isRepeated = Boolean(book.front);
+    loadVolumeIndex(); // most likely the series has to be chosen next; read while the owner types the number
     Object.assign(book, { side: 'front', draft });
     askForPhoto(book, isRepeated ? 'Nie odczytałam numeru tomu. Wpisz go albo zeskanuj przód jeszcze raz.' : frontNote(draft, badIsbns));
   },
@@ -448,7 +454,7 @@ const SCREENS = {
     onPick: draft => follow(book, { step: 'form', draft }),
     onNone: () => follow(book, { step: 'front', draft: newDraft() }),
   })),
-  chooseSeries: (book, { draft, suggested }) => chooseSeries({ book, draft, suggested, onCancel: startBook }),
+  chooseSeries: (book, next) => chooseSeries({ book, onCancel: startBook, ...next }),
   edit: (book, next) => openForm({ book, ...next }),
   complete: (book, next) => openCompletion({ book, ...next }),
   conflict: (book, { draft, series, matched, volume, other, texts, base }) => {
@@ -539,12 +545,12 @@ function useSeries(book, { draft, series, texts, base }, onBack) {
   }));
 }
 
-/** `texts` and `base` are set when the form was already open, see the step `volumes`. */
+/** `volumes` come from the step `rank`. `texts` and `base` are set when the form was already open, see the step `volumes`. */
 function chooseSeries(request) {
-  const { book, draft, suggested, texts, base, onCancel } = request;
+  const { book, draft, suggested, volumes, texts, base, onCancel } = request;
   const go = series => useSeries(book, { draft, series, texts, base }, () => chooseSeries(request));
   const publisher = publisherByIsbn(draft.isbn, book.series) ?? (matchPublisher(draft.publishers, book.series) || null);
-  const groups = seriesGroups({ series: book.series, similar: suggested, recent: session.recent, publisher });
+  const groups = rankSeries({ series: book.series, volumes, draft, similar: suggested, recent: session.recent, publisher });
   show(seriesScreen({
     title: draft.title, groups, search: text => searchSeries(book.series, text), onCancel, onPick: go, onNew: () => go(null),
   }));
@@ -567,8 +573,8 @@ function openForm({ book, draft, series, matched = false, texts: typed, base }) 
       if (number === null || number === draft.volume) return;
       follow(book, { step: 'volumes', draft: withNumber(draft, number), series, matched, texts: current, base: fresh });
     },
-    onChangeSeries: current => chooseSeries({
-      book, draft, suggested: suggestSeries(book.series, draft.title),
+    onChangeSeries: current => follow(book, {
+      step: 'rank', draft, suggested: suggestSeries(book.series, draft.title),
       // Never stored by default when the ISBN pointed to another series, or when the owner has refused it (null = no, whatever the
       // proposal for the new series is). A consent is not carried over to another series.
       texts: { ...current, remember: matched || (fresh.remember && !current.remember) ? null : fresh.remember }, base: fresh,
@@ -602,6 +608,7 @@ function offerRest({ series, rows, truncated }) {
       const done = await attempt(screen, () => (isTrial ? previewRows : saveRows)(picked));
       if (!done) return;
       if (isTrial) return showPlan({ tomy: done }, startBook);
+      for (const { id, update } of done) if (update.isbn) noteVolume(id, { isbn: update.isbn });
       report(done.length ? `Uzupełniono: ${series.name}, ${done.length} ${volumesWord(done.length)}.` : `${series.name}: wszystko było już zapisane.`, done.length);
       startBook();
     },
@@ -670,6 +677,7 @@ async function submitCompletion({ book, draft, series, volume, view, screen, tex
     showPlan({ ...(plan.volumeUpdate && { zmianaWTomie: { id: volume.id, ...plan.volumeUpdate } }), ...(plan.seriesUpdate && { zmianaWSerii: { id: series.id, ...plan.seriesUpdate } }) }, next);
     return;
   }
+  if (plan.volumeUpdate?.isbn) noteVolume(volume.id, { isbn: plan.volumeUpdate.isbn });
   const name = `${series.name} ${volume.volNumber}`, filled = describePatch(plan);
   report(filled ? `Uzupełniono: ${name} (${filled}).` : `${name}: wszystko było już zapisane.`, filled ? 1 : 0);
   next();
@@ -712,6 +720,7 @@ async function submit({ book, draft, series, matched, form, texts, base, shown }
     }, next);
     return;
   }
+  noteVolume(book.volumeId, { seriesId: volume.seriesId, volNumber: volume.volNumber, isbn: volume.isbn });
   const stored = (newSeries ?? seriesUpdate)?.seriesIsbns ? ' ISBN serii zapamiętany.' : '';
   report(`${newSeries ? 'Dodano nową serię i tom' : 'Dodano'}: ${current.name} ${volume.volNumber}.${stored}`);
   next();
