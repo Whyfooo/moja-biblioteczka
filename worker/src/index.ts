@@ -1,10 +1,12 @@
 import { verifyOwner } from "./auth.ts";
 import { corsHeaders, parseAllowedOrigins } from "./cors.ts";
 import type { Env } from "./env.ts";
+import { commitFiles, StorageBusy, StorageRefused } from "./github.ts";
 import { MAX_IMAGE_BYTES, matchesSignature, parseImageType, readLimited, toBase64 } from "./image.ts";
 import { lookup, MAX_LOOKUP_BYTES, parseLookupRequest } from "./lookup.ts";
 import { scanCover } from "./mistral.ts";
 import { parseSeriesRequest, series } from "./series.ts";
+import { MAX_BATCH_BYTES, pagesUrl, readBatch } from "./store.ts";
 import { UpstreamError } from "./upstream.ts";
 
 interface Deps {
@@ -16,6 +18,8 @@ interface Reply {
   status: number;
   body: unknown;
 }
+
+const mediaType = (contentType: string | null) => (contentType ?? "").split(";")[0].trim().toLowerCase();
 
 const fail = (status: number, error: string): Reply => ({ status, body: { error } });
 
@@ -63,7 +67,7 @@ function catalogue<T>(name: string, expected: string, parse: (bytes: Uint8Array)
     maxBytes: MAX_LOOKUP_BYTES,
     tooLarge: "request too large",
     wrongType: "unsupported media type (application/json)",
-    acceptsType: (contentType) => (contentType ?? "").split(";")[0].trim().toLowerCase() === "application/json",
+    acceptsType: (contentType) => mediaType(contentType) === "application/json",
     async run(bytes, _request, _env, fetchImpl) {
       const input = parse(bytes);
       if (input === null) return fail(400, expected);
@@ -77,7 +81,35 @@ function catalogue<T>(name: string, expected: string, parse: (bytes: Uint8Array)
   };
 }
 
+/** Pictures for the volumes: one batch is one commit in the image repository. `?dry=1` checks everything but writes nothing. */
+const images: Endpoint = {
+  maxBytes: MAX_BATCH_BYTES,
+  tooLarge: "batch too large (max 2 MB)",
+  wrongType: "unsupported media type (multipart/form-data)",
+  acceptsType: (contentType) => mediaType(contentType) === "multipart/form-data",
+  async run(bytes, request, env, fetchImpl) {
+    const batch = await readBatch(bytes, request.headers.get("Content-Type"));
+    if ("error" in batch) return { status: 400, body: batch };
+    const { GITHUB_TOKEN: token, IMAGE_REPO: repo } = env;
+    if (!token || !repo || !/^[\w-]+\/[\w.-]+$/.test(repo)) {
+      console.error("images: GITHUB_TOKEN or IMAGE_REPO is not configured");
+      return fail(500, "server not configured");
+    }
+    const dry = new URL(request.url).searchParams.get("dry") === "1";
+    try {
+      const committed = await commitFiles(batch.files, { token, repo, dry, fetchImpl });
+      return { status: 200, body: { dry, committed, files: batch.files.map(({ name, path }) => ({ name, url: pagesUrl(repo) + path })) } };
+    } catch (err) {
+      // Messages hold only a status code, never the token or an answer of GitHub.
+      console.error(err instanceof UpstreamError ? err.message : "images: unexpected error");
+      if (err instanceof StorageBusy) return { status: 429, body: { error: "storage busy", retryAfter: err.retryAfter } };
+      return fail(502, err instanceof StorageRefused ? "storage refused" : "storage unavailable");
+    }
+  },
+};
+
 const ENDPOINTS = new Map<string, Endpoint>([
+  ["/images", images],
   ["/scan", scan],
   ["/lookup", catalogue("lookup", "expected 1-5 valid ISBNs", parseLookupRequest, lookup)],
   ["/series", catalogue("series", "expected a valid ISBN", parseSeriesRequest, series)],

@@ -1,2 +1,3 @@
 # Copy to .dev.vars (gitignored) and put your own key there. Never commit .dev.vars.
 MISTRAL_API_KEY=<your-mistral-api-key>
+GITHUB_TOKEN=<fine-grained-token-for-the-image-repo>

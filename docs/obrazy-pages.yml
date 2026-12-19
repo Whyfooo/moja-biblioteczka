@@ -1,0 +1,60 @@
+# Workflow dla repo obrazów (biblioteczka-obrazy/obrazy), plik .github/workflows/pages.yml.
+# Publikuje wyłącznie zwykłe pliki spines/*.webp i covers/*.webp. Nic innego z repo nie trafia na stronę.
+name: Publikacja obrazów
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nowy commit przerywa starszą publikację. Każda publikacja zawiera wszystkie obrazy.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  zbierz:
+    runs-on: ubuntu-latest
+    outputs:
+      liczba: ${{ steps.kopia.outputs.liczba }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: kopia
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/publikacja"
+          mkdir "$out"
+          for folder in spines covers; do
+            # Dowiązany folder też odpada: kopiowane są tylko zwykłe pliki z prawdziwego folderu.
+            if [ -d "$folder" ] && [ ! -L "$folder" ]; then
+              mkdir "$out/$folder"
+              find "$folder" -maxdepth 1 -type f -name '*.webp' -exec cp -t "$out/$folder" -- {} +
+            fi
+          done
+          liczba=$(find "$out" -type f | wc -l)
+          echo "Obrazów: $liczba"
+          echo "liczba=$liczba" >> "$GITHUB_OUTPUT"
+      - if: steps.kopia.outputs.liczba != '0'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/publikacja
+
+  publikuj:
+    needs: zbierz
+    if: needs.zbierz.outputs.liczba != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

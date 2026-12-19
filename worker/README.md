@@ -1,7 +1,7 @@
 # Worker: skaner okładek (Mistral) i dane z Biblioteki Narodowej
 
 Cloudflare Worker `moja-biblioteczka-scan`, tylko dla zalogowanego właściciela. `/scan` odczytuje zdjęcie okładki modelem
-wizyjnym Mistrala, `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu, a `/series` zwraca rekordy całej serii.
+wizyjnym Mistrala, `/lookup` pobiera dane książki z Biblioteki Narodowej (BN) i wskazuje ISBN tomu, `/series` zwraca rekordy całej serii, a `/images` zapisuje obrazy w repo obrazów.
 Używa go `scan.html` (przez `js/scanapi.js`).
 
 ## API
@@ -13,9 +13,10 @@ Wspólne: nagłówek `Authorization: Bearer <Firebase ID token właściciela>`, 
 | 400 | `/lookup`, `/series`: zły JSON, zła liczba numerów (`/lookup`: 1–5), numer ze złą sumą kontrolną |
 | 401 / 403 | brak lub zły token / token innego użytkownika albo origin spoza listy |
 | 404 / 405 | inna ścieżka / metoda |
+| 429 | `/images`: GitHub każe zwolnić, `retryAfter` to liczba sekund |
 | 413 / 415 | za duża treść / zły typ (w `/scan` także bajty niezgodne z typem) |
-| 500 | `/scan`: brak klucza Mistrala |
-| 502 | błąd lub timeout Mistrala (30 s) albo BN (10 s) |
+| 500 | `/scan`: brak klucza Mistrala; `/images`: brak `GITHUB_TOKEN` lub `IMAGE_REPO` |
+| 502 | błąd lub timeout Mistrala (30 s) albo BN (10 s); `/images`: `storage unavailable` (GitHub nie działa) lub `storage refused` (zły albo wygasły token, brak dostępu do repo) |
 
 `POST /scan`
 
@@ -91,11 +92,23 @@ const res = await fetch(WORKER_URL + "/scan", {
 - `next: null` oznacza ostatnią porcję. Jeden tom może mieć kilka rekordów, także w różnych porcjach. Listę tomów składa strona (`js/serieslist.js`).
 - Porcje są dlatego, że darmowy plan Cloudflare daje 10 ms procesora na zapytanie, a odczyt 81 rekordów (Jujutsu Kaisen) zajmuje ok. 8 ms.
 
+`POST /images`, z `?dry=1` bez zapisu
+
+- Nagłówek `Content-Type: multipart/form-data`, od 1 do 20 plików, razem do 2 MB. Pole nazywa się `spine.<ID tomu>` albo `cover.<ID tomu>`.
+- Tylko nieruchome WebP bez EXIF i XMP. Grzbiet: do 150 KB i 1000 × 800 px. Okładka: do 500 KB i 640 × 960 px.
+- Jeden zły plik odrzuca całą paczkę: 400 z `{ "error", "file" }`.
+- Odpowiedź 200: `{ "dry": false, "committed": true, "files": [{ "name": "spine.<ID>", "url": "https://biblioteczka-obrazy.github.io/obrazy/spines/<ID>-<skrót>.webp" }] }`.
+- Cała paczka to jeden commit (Git Data API). `committed: false` znaczy, że repo miało już te pliki, więc ponowienie jest bezpieczne.
+- Nazwa zawiera skrót treści, więc podmiana to zawsze nowy plik, a stary zostaje. Plik jest widoczny na Pages dopiero po przebiegu Actions.
+- `dry=1` sprawdza pliki i odczyt repo. Prawa do zapisu potwierdza dopiero prawdziwy zapis.
+
 ## Konfiguracja
 
 | Nazwa | Gdzie | Uwagi |
 |---|---|---|
 | `MISTRAL_API_KEY` | sekret: `npx wrangler secret put MISTRAL_API_KEY`, lokalnie `worker/.dev.vars` | nigdy w repo |
+| `GITHUB_TOKEN` | sekret: `npx wrangler secret put GITHUB_TOKEN` | token fine-grained: tylko repo obrazów, tylko „Contents: Read and write”. Kroki w `docs/ETAP-5.md` |
+| `IMAGE_REPO` | `wrangler.toml` | `właściciel/nazwa` repo obrazów |
 | `FIREBASE_PROJECT_ID` | `wrangler.toml` | `moja-biblioteczka-baa77`, jak w `index.html` |
 | `OWNER_UID` | `wrangler.toml` | ten sam UID co w `firestore.rules` |
 | `ALLOWED_ORIGINS` | `wrangler.toml` | lista po przecinku, dokładne dopasowanie |
