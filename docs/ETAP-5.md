@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** 5a (v1.15) wdrożony, testy w trybie próbnym na telefonie przeszły. Wyniki pomiarów są w 5d, przy „Bramce”.
+**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b w toku.
 
 ## Kontekst
 
@@ -257,7 +257,7 @@ Zakresy dotyczą błędu ustawienia rogów 0,15–0,45 mm. Pomyłki o 1 mm zdję
 | Tom | Linijka | Prawdziwa proporcja | `spineRatio` ze zdjęć | Grubość ze zdjęć (wysokość / `spineRatio`) |
 |---|---|---|---|---|
 | Maid Skater 1 | 181 × 11 mm | 16,45 | 15,81; 15,75 | 11,4; 11,5 mm |
-| Puste Granice (Kara no Kyoukai) 3 | 180 × ok. 21 mm (w bazie 20 mm, do poprawy ręcznie) | ok. 8,57 | 8,40; 8,03; 8,12 | 21,4; 22,4; 22,2 mm |
+| Puste Granice (Kara no Kyoukai) 3 | 180 × ok. 21 mm (w bazie było 20 mm, poprawione na 21) | ok. 8,57 | 8,40; 8,03; 8,12 | 21,4; 22,4; 22,2 mm |
 
 - **Błąd systematyczny:** także przy prawdziwej grubości zdjęcia dają grzbiet za szeroki o ok. 0,4–1 mm (w jednym zdjęciu 1,4 mm), czyli wysokość zaniżoną o 2–6%. Prawdopodobnie rogi lądują minimalnie na zewnątrz krawędzi.
 - **Bramka musi ten błąd zmierzyć.** Do rozważenia: poprawka systematyczna albo instrukcja ustawiania rogów „na krawędzi, raczej do środka”.

@@ -22,7 +22,7 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, testy w trybie próbnym na telefonie przeszły 19.12.2026**. Opis i pomiary w „Etap 5a” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. 5b w toku |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
@@ -375,7 +375,7 @@ Potrzebna, gdy skaner mówi, że GitHub odrzucił token (wygasa najpóźniej po 
 
 ### Etap 5a: zdjęcie jednego grzbietu (v1.15, 19.12.2026)
 
-**Wdrożony 19.12.2026. Testy w trybie próbnym na telefonie przeszły.**
+**Status: zamknięty 19.12.2026.** Wdrożony, testy w trybie próbnym i prawdziwy zapis przeszły.
 Budowa: ARCHITECTURE, „Obrazy”. Dane nadal v2: nowe opcjonalne pola tomu `spineUrl` i `spineRatio`, bez migracji. Nowych zależności nie ma.
 
 **Kolejność:** najpierw deploy Workera, potem push. Przy odwrotnej skaner działa, tylko zdjęcia czekają w kolejce z komunikatem o brakującym deployu.
@@ -389,11 +389,17 @@ Decyzje techniczne:
 - **„Usuń zdjęcie”** przy niewysłanym zdjęciu usuwa je tylko z kolejki, a obraz z bazy zostaje.
 
 **Sprawdzone:** testy Node strony i Workera; w Firefoksie na atrapie `s8.mjs` (prawdziwy kod Workera, udawany GitHub): wysyłka, podmiana, usunięcie, zerwana odpowiedź, odrzucony token, zamknięta strona, konflikty, tryb próbny, złe adresy, XSS, wejścia ze skanera, panelu i popupu; regresja `s1`–`s7.mjs`.
-**Nie sprawdzone przed wdrożeniem:** prawdziwy GitHub, token i Actions, limit procesora na Cloudflare, aparat, wygoda rogów i pamięć trwała na telefonie. Tryb próbny na telefonie już przeszedł; wyników prawdziwego zapisu tu jeszcze nie wpisano.
+
+**Wyniki prawdziwego zapisu (19.12.2026, zgłoszone przez właściciela):**
+- Jeden grzbiet przeszedł całą drogę: kolejka, wysłanie, publikacja. Autor commita to „Skaner”, Actions zielone, z publikacją.
+- **Podmiana** dodała drugi plik obok pierwszego. **Usunięcie** zostawiło oba pliki w repo i wyczyściło pola tomu, zgodnie z planem.
+- **Zabezpieczenia:** `test.html` i `spines/test.html` dają na Pages 404, a próba zmiany workflow tokenem Workera została odrzucona (HTTP 403).
+- **Baza:** `restore-diff` po testach pokazał tylko zmiany z „Uzupełnij” przy Maid Skaterze.
+- **Poprawione ręcznie:** Kara no Kyoukai (Puste Granice) 3 ma `spineMm` 21. Wysokości serii z linijki (`manual`): Maid Skater 181 mm, Puste Granice 180 mm. To pierwsze wysokości `manual` w bazie.
 
 **Pomiary z testów 5a (19.12.2026)**, ważne dla 5d (tabela i wnioski: `docs/ETAP-5.md`, 5d, „Bramka”):
 - Maid Skater 1: linijka 181 × 11 mm, `spineRatio` ze zdjęć 15,81 i 15,75 (prawdziwa proporcja 16,45).
-- Puste Granice (Kara no Kyoukai) 3: linijka 180 × ok. 21 mm, `spineRatio` 8,40, 8,03 i 8,12 (prawdziwa ok. 8,57). **W bazie jest 20 mm, do poprawy ręcznie.**
+- Puste Granice (Kara no Kyoukai) 3: linijka 180 × ok. 21 mm, `spineRatio` 8,40, 8,03 i 8,12 (prawdziwa ok. 8,57). W bazie było 20 mm, poprawione ręcznie na 21.
 - Zdjęcia systematycznie dają grzbiet za szeroki o ok. 0,4–1 mm (w jednym zdjęciu 1,4 mm), czyli wysokość zaniżoną o 2–6%. Prawdopodobnie rogi lądują minimalnie na zewnątrz krawędzi. Bramka 5d musi to zmierzyć; do rozważenia poprawka systematyczna albo instrukcja „na krawędzi, raczej do środka”.
 - Grubości w bazie są w pełnych milimetrach i bywają błędne o 1 mm. Kontrola z progiem 1,5 mm słusznie oznaczyłaby Kara no Kyoukai 3 (próg przekraczają dwa z trzech zdjęć).
 
@@ -533,4 +539,5 @@ Decyzje techniczne:
 | `32c5cda` | 19.12.2026 | 5a: podpięcie w skanerze, panelu i popupie, poprawki ekranów |
 | `e08abe9` | 19.12.2026 | 5a: v1.15, dokumenty |
 | `d4bf950` | 19.12.2026 | Dokumenty: publikacja obrazów dobiega do końca, nowsza paczka zastępuje tylko czekającą |
-| (ten commit) | 19.12.2026 | Wyniki pomiarów z testów 5a, poprawka na 5b |
+| `a82e7bf` | 19.12.2026 | Wyniki pomiarów z testów 5a, poprawka na 5b |
+| (ten commit) | 19.12.2026 | Wyniki prawdziwego zapisu, 5a zamknięty |
