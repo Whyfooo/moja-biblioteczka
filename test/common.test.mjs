@@ -47,6 +47,14 @@ test('safeCoverUrl: accepts covers on the allowed host unchanged', () => {
   assert.equal(safeCoverUrl(COVER.replace('github.io', 'github.io:443')), COVER);
 });
 
+test('safeCoverUrl: accepts covers from the image repository, not from its lookalikes', () => {
+  const own = 'https://biblioteczka-obrazy.github.io/obrazy/covers/aaaaaaaaaaaaaaaaaaaa-0123456789ab.webp';
+  assert.equal(safeCoverUrl(own), own);
+  for (const host of ['x-biblioteczka-obrazy.github.io', 'biblioteczka-obrazy.github.io.evil.example', 'raw.githubusercontent.com']) {
+    assert.equal(safeCoverUrl(own.replace('biblioteczka-obrazy.github.io', host)), null, host);
+  }
+});
+
 test('safeCoverUrl: rejects everything else', () => {
   const rejected = [
     'javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'java\nscript:alert(1)', ' javascript:alert(1)',

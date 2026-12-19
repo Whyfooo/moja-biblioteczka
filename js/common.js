@@ -16,7 +16,7 @@ export function escapeAttr(value) {
 }
 
 /** Hosts (with port, if not default) that covers may be loaded from. */
-export const COVER_HOSTS = ['whyfooo.github.io'];
+export const COVER_HOSTS = ['whyfooo.github.io', 'biblioteczka-obrazy.github.io'];
 
 /**
  * Returns a normalized cover URL, or null unless it is an absolute https: URL on an allowed host.
