@@ -168,6 +168,8 @@
   .dot-unread { background: var(--unread); }
   .popup-pub { font-size: 0.8rem; color: var(--text-faint); margin-top: 0.6rem; font-style: italic; }
   .popup-note { margin-top: 0.75rem; padding: 0.5rem 0.75rem; background: rgba(212,136,90,0.08); border-left: 2px solid var(--accent); border-radius: 0 3px 3px 0; font-size: 0.85rem; color: var(--text-dim); font-style: italic; line-height: 1.4; }
+  .popup-spine { display: inline-block; margin-top: 0.9rem; font-size: 0.85rem; color: var(--gold); text-underline-offset: 0.25em; }
+  .popup-spine[hidden] { display: none; }
   .popup-arrow { position: fixed; top: 50%; transform: translateY(-50%); background: rgba(20,14,8,0.85); border: 1px solid var(--wood-light); border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text); font-size: 1.1rem; transition: all 0.15s; z-index: 1100; user-select: none; box-shadow: 0 4px 16px rgba(0,0,0,0.5); }
   .popup-arrow:hover { background: rgba(0,0,0,0.95); border-color: var(--gold); color: var(--gold); }
   .popup-arrow.disabled { opacity: 0.25; cursor: default; pointer-events: none; }
@@ -261,6 +263,7 @@
           <div class="popup-progress-fill" id="popup-progress-fill"></div>
         </div>
       </div>
+      <a class="popup-spine" id="popup-spine" hidden>Zdjęcie grzbietu</a>
     </div>
   </div>
 </div>
@@ -671,6 +674,10 @@ window.openPopup = function(v, s) {
     cover.replaceChildren(placeholder);
     coverBg.style.backgroundImage = '';
   }
+  const spineLink = document.getElementById('popup-spine');
+  spineLink.hidden = !isAdmin;
+  spineLink.href = `scan.html?tom=${encodeURIComponent(v.id)}&skad=regal`;
+
   popupCurrentVolId = v.id;
   updatePopupArrows(v, s);
   document.getElementById('popup-overlay').classList.add('active');

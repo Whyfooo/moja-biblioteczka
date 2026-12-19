@@ -33,22 +33,26 @@ export function spine(series) {
 export const seriesMeta = s => [TYPES[s.type] ?? s.type, s.lang, s.publisher].filter(Boolean).join(' · ');
 
 // ---- PHOTO ----
-/** What happened to the previous volume: { text, count } or null. Shown above the next photo, so scanning goes on without a tap. */
-const lastSaved = saved => saved && h('p', { class: 'saved', role: 'status' }, h('strong', {}, saved.text),
-  saved.count > 0 && h('span', {}, `W tej sesji: ${saved.count}`));
+/**
+ * What happened to the previous volume: { text, count, spine } or null. Shown above the next photo, so scanning goes on without a tap.
+ * `spine` is { volNumber } when the spine of that volume can be photographed now, `onSpine()` starts it.
+ */
+const lastSaved = (saved, onSpine) => saved && h('div', { class: 'saved' }, h('p', { role: 'status' }, h('strong', {}, saved.text)),
+  saved.count > 0 && h('span', {}, `W tej sesji: ${saved.count}`),
+  saved.spine && onSpine && button(`Zdjęcie grzbietu tomu ${saved.spine.volNumber}`, onSpine, 'btn-link'));
 
 /**
  * Back or front cover. `note` explains why the owner sees this screen. `saved` is about the previous volume.
  * `onNumber` is given when only the volume number is missing, so it can be typed instead of photographed.
  */
-export function photoScreen({ side, note, saved, live, onFile, onLive, onIsbn, onNumber, onBackAgain, onManual }) {
+export function photoScreen({ side, note, saved, live, onSpine, onFile, onLive, onIsbn, onNumber, onBackAgain, onManual }) {
   const file = h('input', {
     type: 'file', accept: 'image/*', capture: 'environment', id: 'photo-file', class: 'visually-hidden',
     on: { change: event => { const [picked] = event.target.files; event.target.value = ''; if (picked) onFile(picked); } },
   });
   const back = side === 'back';
   return screen(back ? 'Tył okładki' : 'Przód okładki',
-    lastSaved(saved),
+    lastSaved(saved, onSpine),
     note && h('p', { class: 'note', role: 'status' }, note),
     onNumber && oneField({ id: 'typed-number', label: 'Numer tomu', inputmode: 'decimal', action: 'Dalej', onSubmit: onNumber }),
     h('div', { class: 'frame', 'data-side': side },
@@ -84,7 +88,7 @@ function oneField({ id, label, action, onSubmit, ...attributes }) {
  * The target is only a hint about the distance: the photo is always the whole picture.
  * Returns { element, setHint }.
  */
-export function liveScreen({ side, video, saved, auto = false, onSnap, onStop }) {
+export function liveScreen({ side, video, saved, auto = false, onSpine, onSnap, onStop }) {
   const back = side === 'back';
   const status = h('p', { class: 'live-hint', role: 'status' }, '');
   const box = h('div', { class: 'video-box' }, video, back && h('div', { class: 'target', 'aria-hidden': 'true' }, h('span', {}, 'tu ustaw kod kreskowy')));
@@ -99,7 +103,7 @@ export function liveScreen({ side, video, saved, auto = false, onSnap, onStop })
   video.addEventListener('loadedmetadata', fit);
   fit();
   const element = screen(back ? 'Tył okładki' : 'Przód okładki',
-    lastSaved(saved),
+    lastSaved(saved, onSpine),
     h('div', { class: 'frame frame-live', 'data-side': side }, box, status),
     actions(button('Wyłącz podgląd', onStop), button('Pstryk', onSnap, 'btn-main')));
   const usual = !back ? '' : auto ? 'Kod odczyta się sam. Jeśli nie, użyj „Pstryk”.' : 'Ta przeglądarka nie czyta kodów sama. Użyj „Pstryk”.';

@@ -28,25 +28,57 @@ function bookSpine({ src, series, volume, alt, ratio }) {
   return box;
 }
 
+/** Locks the buttons and shows messages in the sticky bar. `element` is the whole screen. */
+const controls = (element, message) => ({
+  element,
+  setBusy(busy) { for (const control of element.querySelectorAll('button, input')) control.disabled = busy; },
+  setMessage(text, isError = false) {
+    message.textContent = text;
+    message.classList.toggle('error', isError);
+  },
+});
+const messageLine = () => h('p', { class: 'form-message', role: 'status' });
+
+/** Something is being read or prepared, or it has failed (`onRetry` given). */
+export const waitScreen = ({ text, onBack }) => screen('Zdjęcie grzbietu',
+  h('div', { class: 'bar' }, h('span')), h('p', { class: 'status', role: 'status' }, text), actions(button('Wróć', onBack)));
+export const failScreen = ({ message, onRetry, onBack }) => screen('Nie udało się',
+  h('p', { class: 'note note-error', role: 'alert' }, message),
+  actions(button('Wróć', onBack), onRetry && button('Spróbuj ponownie', onRetry, 'btn-main')));
+
 // ---- TAKING A PHOTO ----
-/** `current` is the address of the picture the volume has now, or null. `onRemove` is given when it can be removed. */
-export function spinePhotoScreen({ series, volume, current, note, onFile, onRemove, onBack }) {
+/**
+ * `current` is the address of the picture the volume has now, or null. `note` is { text, isError } or null. `onRemove` is given when the
+ * picture can be removed; it runs only after a second tap, `removeText` says what will happen. Returns { element, setBusy, setMessage }.
+ */
+export function spinePhotoScreen({ series, volume, current, note, removeText, onFile, onRemove, onBack }) {
   const file = h('input', {
     type: 'file', accept: 'image/*', capture: 'environment', id: 'spine-file', class: 'visually-hidden',
     on: { change: event => { const [picked] = event.target.files; event.target.value = ''; if (picked) onFile(picked); } },
   });
-  return screen('Zdjęcie grzbietu',
+  const keep = button('Zostaw', () => askRemoval(false));
+  const question = h('div', { class: 'confirm', role: 'group', 'aria-label': 'Usuwanie zdjęcia', hidden: true },
+    h('p', {}, removeText), h('div', { class: 'row' }, button('Usuń', onRemove, 'btn-danger'), keep));
+  const remove = button('Usuń zdjęcie', () => askRemoval(true), 'btn-link');
+  function askRemoval(isAsking) {
+    question.hidden = !isAsking;
+    remove.hidden = isAsking;
+    (isAsking ? keep : remove).focus();
+  }
+  const message = messageLine();
+  const element = screen('Zdjęcie grzbietu',
     card(series, volume),
-    note && h('p', { class: 'note note-error', role: 'alert' }, note),
+    note && h('p', { class: note.isError ? 'note note-error' : 'note', role: note.isError ? 'alert' : 'status' }, note.text),
     h('div', { class: 'spine-guide' },
       bookSpine({ src: current, series, volume, alt: 'Obecne zdjęcie grzbietu' }),
       h('ul', { class: 'tips' },
-        h('li', {}, 'Połóż tom grzbietem do góry.'),
-        h('li', {}, 'Zrób zdjęcie prosto z góry.'),
+        h('li', {}, 'Połóż tom grzbietem do góry, na tle w innym kolorze niż grzbiet.'),
+        h('li', {}, 'Zrób zdjęcie prosto z góry, bez lampy błyskowej i odblasków.'),
         h('li', {}, 'Grzbiet ma wypełnić prawie całą długość kadru.'),
         h('li', {}, 'Nie przycinaj i nie poprawiaj zdjęcia w galerii.'))),
-    onRemove && h('div', { class: 'links' }, button('Usuń zdjęcie', onRemove, 'btn-link')),
-    actions(button('Wróć', onBack), file, h('label', { for: 'spine-file', class: 'btn btn-main' }, current ? 'Zrób nowe zdjęcie' : 'Zrób zdjęcie')));
+    onRemove && h('div', {}, h('div', { class: 'links' }, remove), question),
+    actions(message, button('Wróć', onBack), file, h('label', { for: 'spine-file', class: 'btn btn-main' }, current ? 'Zrób nowe zdjęcie' : 'Zrób zdjęcie')));
+  return controls(element, message);
 }
 
 // ---- CORNERS ----
@@ -59,18 +91,27 @@ const LOUPE_SIZE = 132;
 /**
  * The photo with four corners to drag. `photo` is a canvas. The finger moves a corner relatively, so it never hides it, and a slow move is
  * finer than the finger: one point of the screen is several pixels of the photo.
- * `onNext(corners)` and `onTurn(corners)` get the current corners. Returns { element, setMessage }.
+ * `check(corners)` returns an error text or null; with an error "Dalej" is off. The text appears when the finger goes up, so it does not
+ * flicker while dragging. `onNext(corners)` and `onTurn(corners)` get the current corners. Returns { element, setMessage }.
  */
-export function cornersScreen({ series, volume, photo, corners: start, onTurn, onNext, onBack }) {
+export function cornersScreen({ series, volume, photo, corners: start, check, onTurn, onNext, onBack }) {
   let corners = start, scale = 1;
   const outline = svg('polygon', { class: 'quad' });
-  const overlay = svg('svg', { class: 'quad-layer', 'aria-hidden': 'true' }, outline);
+  const leads = corners.map(() => svg('line', { class: 'lead' })); // which corner a handle belongs to
+  const overlay = svg('svg', { class: 'quad-layer', 'aria-hidden': 'true' }, ...leads, outline);
   const loupe = h('canvas', { class: 'loupe', width: LOUPE_SIZE * 2, height: LOUPE_SIZE * 2, 'aria-hidden': 'true', hidden: true });
-  const message = h('p', { class: 'form-message', role: 'status' });
+  const message = messageLine();
+  const next = button('Dalej', () => onNext(corners), 'btn-main');
+  const setMessage = text => { message.textContent = text; message.classList.add('error'); };
+  function validate(isFinal) {
+    const error = check(corners);
+    next.disabled = Boolean(error);
+    if (isFinal || !error) setMessage(error ?? '');
+  }
 
   const set = (index, x, y) => {
     corners = moveCorner(corners, index, x, y, photo.width, photo.height);
-    message.textContent = '';
+    validate(false);
     draw();
   };
 
@@ -93,7 +134,7 @@ export function cornersScreen({ series, volume, photo, corners: start, onTurn, o
       set(index, corners[index].x + dx * gain / scale, corners[index].y + dy * gain / scale);
       drawLoupe(index);
     });
-    const end = () => { last = null; loupe.hidden = true; };
+    const end = () => { last = null; loupe.hidden = true; validate(true); };
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);
     handle.addEventListener('blur', end);
@@ -103,6 +144,7 @@ export function cornersScreen({ series, volume, photo, corners: start, onTurn, o
       event.preventDefault();
       const step = event.shiftKey ? 20 : 2;
       set(index, corners[index].x + move[0] * step, corners[index].y + move[1] * step);
+      validate(true);
       drawLoupe(index);
     });
     return handle;
@@ -121,8 +163,10 @@ export function cornersScreen({ series, volume, photo, corners: start, onTurn, o
     handles.forEach((handle, i) => {
       // Pushed back inside near the edge of the photo, so a handle can always be reached.
       const place = (value, out, limit) => Math.min(limit - 20, Math.max(20, value * scale + out * HANDLE_OFFSET));
-      handle.style.left = `${place(corners[i].x, OUTWARD[i][0], width)}px`;
-      handle.style.top = `${place(corners[i].y, OUTWARD[i][1], height)}px`;
+      const x = place(corners[i].x, OUTWARD[i][0], width), y = place(corners[i].y, OUTWARD[i][1], height);
+      handle.style.left = `${x}px`;
+      handle.style.top = `${y}px`;
+      for (const [name, value] of Object.entries({ x1: x, y1: y, x2: corners[i].x * scale, y2: corners[i].y * scale })) leads[i].setAttribute(name, value);
     });
   }
 
@@ -158,54 +202,86 @@ export function cornersScreen({ series, volume, photo, corners: start, onTurn, o
     h('p', { class: 'note' }, `${titleOf(series, volume)}. Przeciągnij uchwyty, aż linie staną na krawędziach grzbietu. Powoli = dokładniej.`),
     stage,
     h('div', { class: 'links' }, button('Obróć zdjęcie', () => onTurn(corners), 'btn-link'), button('Nowe zdjęcie', onBack, 'btn-link')),
-    actions(message, button('Dalej', () => onNext(corners), 'btn-main')));
+    actions(message, next));
   element.classList.add('screen-fit');
-  return {
-    element,
-    setMessage(text) { message.textContent = text; message.classList.add('error'); },
-  };
+  validate(true);
+  return { element, setMessage };
 }
 
 // ---- BEFORE AND AFTER ----
-/** `before` is the address of the current picture or null, `after` the new one. `planned` (trial mode) is shown as text. */
+/** `before` is the address of the current picture or null, `after` the new one. `planned` (trial mode) is shown as text. Returns { element, setBusy, setMessage }. */
 export function compareScreen({ series, volume, before, after, ratio, bytes, planned, onFix, onQueue }) {
   const side = (title, book) => h('figure', {}, book, h('figcaption', {}, title));
-  return screen(before ? 'Podmienić zdjęcie?' : 'Sprawdź grzbiet',
+  const message = messageLine();
+  const element = screen(before ? 'Podmienić zdjęcie?' : 'Sprawdź grzbiet',
     card(series, volume),
     h('div', { class: 'compare' },
       side('było', bookSpine({ src: before, series, volume, alt: 'Obecny grzbiet', ratio })),
       side('będzie', bookSpine({ src: after, series, volume, alt: 'Nowy grzbiet', ratio }))),
     h('p', { class: 'note' }, `Plik ${Math.max(1, Math.round(bytes / 1024))} KB. Napisy mają być proste, a brzegi bez tła.`),
     planned && h('pre', {}, JSON.stringify(planned, null, 2)),
-    actions(button('Popraw rogi', onFix), button(before ? 'Podmień' : 'Do kolejki', onQueue, 'btn-main')));
+    actions(message, button('Popraw rogi', onFix), button(before ? 'Podmień' : 'Do kolejki', onQueue, 'btn-main')));
+  return controls(element, message);
 }
+
+/** After a photo went to the queue, when the owner came from another page. `queue` is the place of the queue panel. */
+export const queuedScreen = ({ series, volume, queue, back }) => screen('Zdjęcie w kolejce',
+  card(series, volume), queue,
+  h('p', { class: 'note' }, 'Zdjęcia wysyłają się tylko przy otwartym skanerze: po minucie, po „Wyślij” albo przy następnym otwarciu.'),
+  actions(h('a', { class: 'btn btn-main', href: back.href }, back.text)));
 
 // ---- QUEUE ----
 const PLURAL = new Intl.PluralRules('pl');
 const photosWord = count => ({ one: 'zdjęcie', few: 'zdjęcia' }[PLURAL.select(count)] ?? 'zdjęć');
+const conflictsWord = count => ({ one: 'konflikt', few: 'konflikty' }[PLURAL.select(count)] ?? 'konfliktów');
+
+/** The whole picture over the page. A tap anywhere or Escape closes it. Outside the panel, because the panel is drawn again at any time. */
+function enlarge(src, title) {
+  const dialog = h('dialog', { class: 'zoom', 'aria-label': title, on: { click: () => dialog.close(), close: () => dialog.remove() } },
+    h('img', { src, alt: title }), h('p', {}, title), button('Zamknij', () => {}));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+/** The volume got another picture in the meantime: { id, label, before, after }, addresses or null. */
+function conflictCard({ id, label, before, after }, { onKeep, onDrop }) {
+  const picture = (src, title) => h('figure', {},
+    src ? h('button', { type: 'button', class: 'enlarge', 'aria-label': `Powiększ: ${title}`, on: { click: () => enlarge(src, `${label}: ${title}`) } }, h('img', { src, alt: '' }))
+      : h('span', { class: 'no-picture' }, 'brak'),
+    h('figcaption', {}, title));
+  return h('div', { class: 'conflict' },
+    h('p', { class: 'note note-error' }, `${label}: w międzyczasie zmieniło się zdjęcie w bazie.`),
+    h('div', { class: 'conflict-choice' }, picture(before, 'w bazie'), picture(after, 'Twoje nowe'),
+      h('div', { class: 'conflict-buttons' },
+        button('Zostaw w bazie', () => onDrop(id)), button('Podmień na nowe', () => onKeep(id)))));
+}
+
+/** All conflicts one under another, opened from the panel. */
+export const conflictsScreen = ({ conflicts, onKeep, onDrop, onBack }) => screen(`${conflicts.length} ${conflictsWord(conflicts.length)}`,
+  h('p', { class: 'note' }, 'Stuknij obraz, żeby go powiększyć.'),
+  ...conflicts.map(c => conflictCard(c, { onKeep, onDrop })),
+  actions(button('Wróć', onBack, 'btn-main')));
 
 /**
  * The picture queue, shown wherever a volume can be scanned. `counts` come from summary() in js/queueflow.js. `persistent`: true, false, or null
- * when nobody has asked yet. `status` is { text, isError } or null. `conflicts` are { id, label, before, after } (addresses, may be null).
- * `onSend` is missing while a batch is on its way. Returns null when there is nothing to show.
+ * when nobody has asked yet. `status` is { text, isError, link: { href, text } } or null. `conflicts` see conflictCard: one is shown here,
+ * more only as a number with `onConflicts`. `rejected` are { id, label } of photos that the server will never accept.
+ * `planned` (trial mode) is shown as text. `onSend` is missing while a batch is on its way. Returns null when there is nothing to show.
  */
-export function queuePanel({ counts, persistent, status, conflicts = [], actionsUrl, onSend, onKeep, onDrop }) {
-  if (!counts.queued && !counts.sent && !counts.conflict && !status) return null;
+export function queuePanel({ counts, persistent, status, conflicts = [], rejected = [], planned, actionsUrl, onSend, onKeep, onDrop, onConflicts }) {
+  if (!counts.queued && !counts.sent && !conflicts.length && !rejected.length && !status) return null;
   const row = (kind, text, extra) => h('div', { class: `queue-row queue-${kind}` }, h('span', {}, text), extra);
-  const picture = (src, title) => h('figure', {},
-    src ? h('img', { src, alt: title }) : h('span', { class: 'no-picture' }, 'brak'), h('figcaption', {}, title));
+  const link = ({ href, text }) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
   return h('section', { class: 'queue', 'aria-label': 'Kolejka zdjęć' },
     counts.queued > 0 && row('waiting', `${counts.queued} ${photosWord(counts.queued)} w kolejce`,
       onSend && button(status?.isError ? 'Ponów' : 'Wyślij', onSend)),
-    counts.sent > 0 && row('sent', `${counts.sent} wysłane, czekają na publikację`),
-    counts.late && h('p', { class: 'note' }, 'Publikacja trwa dłużej niż zwykle. ',
-      h('a', { href: actionsUrl, target: '_blank', rel: 'noopener' }, 'Sprawdź na GitHubie')),
-    status && h('p', { class: status.isError ? 'note note-error' : 'note', role: 'status' }, status.text),
-    ...conflicts.map(c => h('div', { class: 'conflict' },
-      h('p', { class: 'note note-error' }, `${c.label}: w międzyczasie tom dostał inne zdjęcie.`),
-      h('div', { class: 'conflict-choice' }, picture(c.before, 'w bazie'), picture(c.after, 'Twoje nowe'),
-        h('div', { class: 'conflict-buttons' },
-          button('Zostaw w bazie', () => onDrop(c.id)), button('Podmień na nowe', () => onKeep(c.id)))))),
+    counts.sent > 0 && row('sent', `${counts.sent} wysłane, ${counts.sent === 1 ? 'czeka' : 'czekają'} na publikację`),
+    counts.late && h('p', { class: 'note' }, 'Publikacja trwa dłużej niż zwykle. ', link({ href: actionsUrl, text: 'Sprawdź na GitHubie' })),
+    status && h('p', { class: status.isError ? 'note note-error' : 'note', role: 'status' }, status.text, status.link && ' ', status.link && link(status.link)),
+    planned && h('pre', {}, JSON.stringify(planned, null, 2)),
+    ...rejected.map(r => row('rejected', `${r.label}: serwer nie przyjął tego zdjęcia. Zrób je jeszcze raz.`, button('Usuń z kolejki', () => onDrop(r.id)))),
+    conflicts.length === 1 && conflictCard(conflicts[0], { onKeep, onDrop }),
+    conflicts.length > 1 && row('conflicts', `${conflicts.length} ${conflictsWord(conflicts.length)}`, button('Zobacz', onConflicts)),
     counts.queued > 0 && persistent !== null && h('p', { class: 'storage' }, persistent
       ? 'Pamięć trwała: zdjęcia poczekają po zamknięciu strony.'
       : 'Pamięć może zostać wyczyszczona przez przeglądarkę. Wyślij zdjęcia przed zamknięciem strony.'));

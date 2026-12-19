@@ -16,9 +16,9 @@ const kept = (label, value, note) => h('div', { class: 'kept' }, h('dt', {}, lab
 
 /**
  * "Masz już ten tom": what is empty and can be filled, and what stays. `view` comes from completionFields, `texts` are kept field texts.
- * `onSubmit(texts)` gets { isbn, pages, heightMm, remember }, only the empty fields. Returns { element, setErrors, setBusy, setMessage }.
+ * `onSubmit(texts)` gets { isbn, pages, heightMm, remember }, only the empty fields. `onSpine()` goes to the photo of the spine. Returns { element, setErrors, setBusy, setMessage }.
  */
-export function completeScreen({ volume, series, draft, view, texts = {}, otherIsbn, matched, rememberDefault = true, onSubmit, onNotThis, onSkip }) {
+export function completeScreen({ volume, series, draft, view, texts = {}, otherIsbn, matched, rememberDefault = true, onSubmit, onNotThis, onSkip, onSpine }) {
   const name = `${series.name}, tom ${volume.volNumber}`;
   const from = SOURCES[draft.source] ?? '';
   const empty = view.fields.filter(f => f.current === null);
@@ -50,7 +50,7 @@ export function completeScreen({ volume, series, draft, view, texts = {}, otherI
     h('section', {}, h('h2', {}, 'Zostaje bez zmian'), h('dl', { class: 'kept-list' },
       ...stored.map(f => kept(LABELS[f.name].label.replace(' (mm)', ''), withUnit(f.name, f.current), f.proposed !== null && `${f.name === 'isbn' ? 'na okładce' : 'katalog podaje'} ${withUnit(f.name, f.proposed)}`)),
       volume.spineMm !== null && kept('Grzbiet', `${volume.spineMm} mm`))),
-    h('div', { class: 'links' }, button('To nie ten tom', onNotThis, 'btn-link')),
+    h('div', { class: 'links' }, onSpine && button('Zdjęcie grzbietu', onSpine, 'btn-link'), button('To nie ten tom', onNotThis, 'btn-link')),
     view.isComplete
       ? actions(message, button('Następny tom', onSkip, 'btn-main'))
       : actions(message, button('Pomiń', onSkip), save));

@@ -394,6 +394,7 @@
 import { db, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, writeBatch } from "./js/firebase.js";
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
 import { docsToArray, escapeAttr, escapeHtml, safeColor, safeCoverUrl } from "./js/common.js";
+import { safeSpineUrl } from "./js/imageurl.js";
 import { FORMAT_HINT, SPINE_HINT, parseFormatMm, parseIsbn, parsePages, parseSpineMm } from "./js/inputs.js";
 import { describeSkipped, requireCurrent, skippedText, splitByVersion } from "./js/docversion.js";
 import { newSeries, newVolume, withManualSources } from "./js/schema.js";
@@ -551,6 +552,7 @@ window.renderVolumesTable = () => {
       <td style="color:var(--text-dim);font-size:0.72rem;max-width:120px;overflow:hidden;text-overflow:ellipsis">${coverUrl?'<a href="'+escapeAttr(coverUrl)+'" target="_blank" style="color:var(--gold)">Podgląd</a>':'–'}</td>
       <td style="display:flex;gap:0.4rem">
         <button class="btn" style="font-size:0.65rem;padding:0.2rem 0.6rem" data-action="edit-volume" data-id="${escapeAttr(v.id)}">Edytuj</button>
+        <button class="btn" style="font-size:0.65rem;padding:0.2rem 0.6rem;white-space:nowrap" data-action="photograph-spine" data-id="${escapeAttr(v.id)}">${safeSpineUrl(v.spineUrl)?'Grzbiet ✓':'Grzbiet'}</button>
         <button class="btn btn-danger" style="font-size:0.65rem;padding:0.2rem 0.6rem" data-action="delete-volume" data-id="${escapeAttr(v.id)}">Usuń</button>
       </td>
     </tr>`;
@@ -565,6 +567,7 @@ const rowActions = {
   'delete-series': deleteSeries,
   'toggle-read': toggleRead,
   'edit-volume': editVolume,
+  'photograph-spine': id => { location.href = `scan.html?tom=${encodeURIComponent(id)}`; },
   'delete-volume': deleteVolume,
 };
 

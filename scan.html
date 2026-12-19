@@ -29,6 +29,7 @@
   .brand { font: 600 1.35rem 'Crimson Pro', serif; color: var(--gold); }
   header nav { display: flex; gap: 0.25rem; }
   header nav > * { font: inherit; font-size: 0.85rem; padding: 0.7rem 0.6rem; background: none; border: 0; color: var(--text-dim); text-decoration: none; cursor: pointer; }
+  @media (max-width: 22rem) { header { gap: 0.4rem; } header nav { gap: 0; } header nav > * { font-size: 0.75rem; padding: 0.7rem 0.35rem; } }
   #trial { background: var(--gold); color: var(--bg); text-align: center; font-size: 0.85rem; font-weight: 500; padding: 0.4rem 1rem; position: sticky; top: 0; z-index: 2; }
 
   .screen { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem 0 0; min-height: calc(100vh - 3.5rem); min-height: calc(100dvh - 3.5rem); }
@@ -69,6 +70,9 @@
   .video-box { overflow: hidden; }
   .live-hint { position: absolute; top: 0.6rem; left: 0.6rem; right: 0.6rem; text-align: center; font-size: 0.85rem; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
   .saved { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.15rem 1rem; padding: 0.6rem 0.85rem; background: var(--bg2); border-radius: 4px; font-size: 0.85rem; color: var(--text-dim); overflow-wrap: anywhere; }
+  .saved .btn { flex: 1 0 100%; justify-content: flex-start; min-height: 2.5rem; font-size: 0.85rem; }
+  #queue-count { font-size: 0.8rem; color: var(--text-dim); white-space: nowrap; }
+  #queue-count.needs-owner { color: var(--accent); }
   .saved strong { color: var(--ok); font-weight: 500; }
   .frame-live::before { content: none; }
 
@@ -150,6 +154,7 @@
   .corner-photo { display: block; width: 100%; height: auto; border-radius: 4px; }
   .quad-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .quad { fill: rgba(255,210,122,0.12); stroke: #ffd27a; stroke-width: 1.5; }
+  .lead { stroke: #ffd27a; stroke-width: 1; opacity: 0.75; }
   .handle { position: absolute; width: 2.9rem; height: 2.9rem; margin: -1.45rem 0 0 -1.45rem; border-radius: 50%; border: 2px solid #ffd27a; background: rgba(15,12,9,0.55); color: #fff; font: 500 0.95rem 'JetBrains Mono', monospace; touch-action: none; cursor: grab; }
   .loupe { position: absolute; top: 0.5rem; left: 0.5rem; width: 132px; height: 132px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 12px #000; pointer-events: none; }
   .loupe-right { left: auto; right: 0.5rem; }
@@ -167,7 +172,16 @@
   .conflict { display: flex; flex-direction: column; gap: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
   .conflict-choice { display: flex; gap: 1.25rem; align-items: center; }
   .conflict-choice figure { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; flex: none; }
-  .conflict-choice img { height: 8rem; width: auto; }
+  .conflict-choice img { display: block; height: 8rem; width: auto; }
+  .enlarge { padding: 0 0.6rem; min-width: 2.75rem; display: grid; justify-items: center; background: none; border: 0; cursor: zoom-in; }
+  .zoom { margin: auto; padding: 1rem; max-width: 100vw; max-height: 100dvh; background: var(--bg2); color: var(--text-dim); border: 1px solid var(--wood-edge); border-radius: 4px; text-align: center; font-size: 0.85rem; }
+  .zoom[open] { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+  .zoom::backdrop { background: rgba(0,0,0,0.85); }
+  .zoom img { height: min(800px, 72dvh); width: auto; max-width: 100%; object-fit: contain; }
+  .zoom .btn { flex: none; min-height: 2.75rem; }
+  .queue-conflicts, .queue-rejected { color: var(--accent); }
+  .confirm { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem; background: var(--bg2); border-radius: 4px; font-size: 0.9rem; }
+  .btn-danger { border-color: var(--accent); color: var(--accent); }
   .no-picture { height: 8rem; display: grid; place-items: center; font-size: 0.8rem; color: var(--text-dim); }
   .conflict-buttons { display: flex; flex-direction: column; gap: 0.6rem; flex: 1; }
   #login { display: flex; flex-direction: column; gap: 1rem; padding-top: 2rem; }
@@ -177,6 +191,7 @@
 <div id="trial" hidden>TRYB PRÓBNY, nic nie zapisuję</div>
 <header>
   <div class="brand">Skaner</div>
+  <span id="queue-count" hidden></span>
   <nav><a href="admin.html">Panel</a><button type="button" id="logout" hidden>Wyloguj</button></nav>
 </header>
 <main>
@@ -203,6 +218,7 @@ import {
 } from "./js/completesave.js";
 import { completeScreen, conflictScreen, restScreen, severalScreen } from "./js/completeview.js";
 import { skippedText, splitByVersion } from "./js/docversion.js";
+import { createImageFlow } from "./js/imageflow.js";
 import { parseIsbn } from "./js/inputs.js";
 import { hasCamera, openCamera, shrinkPhoto } from "./js/photo.js";
 import { createScanApi } from "./js/scanapi.js";
@@ -222,12 +238,16 @@ import { loadVolumeIndex, noteVolume, volumeIndex } from "./js/volumeindex.js";
 import { volumesWord, parseVolumeNumber } from "./js/volumes.js";
 
 const $ = id => document.getElementById(id);
-const isTrial = new URLSearchParams(location.search).get('proba') === '1';
+const params = new URLSearchParams(location.search);
+const isTrial = params.get('proba') === '1';
 $('trial').hidden = !isTrial;
 const diag = isTrial ? (await import("./js/previewdiag.js")).createDiagnostics() : null; // why barcodes are not read from the preview
 let isDiagOn = false;          // after the first preview or photo the panel stays on every screen
 
 const api = createScanApi({ getToken: forceRefresh => auth.currentUser.getIdToken(forceRefresh) });
+
+// Pictures of volumes: the queue works in the background of every screen.
+const images = createImageFlow({ api, show, withTimeout, isTrial, counter: $('queue-count') });
 
 let camera = null;             // running live preview
 let job = new AbortController(); // everything that belongs to the current screen; aborted when another screen appears
@@ -268,6 +288,7 @@ function show(element) {
   camera = null;
   afterLogin = null;
   $('view').replaceChildren(element);
+  images.screenChanged();
   if (isDiagOn) element.querySelector('.actions')?.before(diag.element);
   window.scrollTo(0, 0);
   element.querySelector('h1')?.focus({ preventScroll: true }); // screen readers announce the new screen
@@ -284,6 +305,21 @@ function startBook() {
   if (session.live) startLive(book);
 }
 
+/** The spine of the volume that was just saved, then the next volume. */
+function photographSaved(book) {
+  const { spine } = book.saved;
+  images.takeSpine({
+    volumeId: spine.volumeId, onBack: startBook,
+    onQueued: ({ label }) => { session.saved = { text: `Zdjęcie grzbietu w kolejce: ${label}.`, count: session.count }; startBook(); },
+  });
+}
+
+/** Opened from the panel or the shelves as scan.html?tom=<volume ID>: one photo, then back. */
+function photographOne(volumeId) {
+  const back = params.get('skad') === 'regal' ? { href: 'index.html', text: 'Wróć na regał' } : { href: 'admin.html', text: 'Wróć do panelu' };
+  images.takeSpine({ volumeId, onBack: () => { location.href = back.href; }, onQueued: about => images.showQueued(about, back) });
+}
+
 function askForPhoto(book, note = book.note) {
   book.note = note;
   const typeNumber = text => {
@@ -292,8 +328,8 @@ function askForPhoto(book, note = book.note) {
     setPhoto(book, null);
     follow(book, { step: 'form', draft: withNumber(book.draft, number) });
   };
-  show(photoScreen({
-    side: book.side, note, saved: book.saved, live: hasCamera(),
+  const screen = photoScreen({
+    side: book.side, note, saved: book.saved, live: hasCamera(), onSpine: () => photographSaved(book),
     onFile: file => {
       setPhoto(book, file);
       follow(book, { step: book.side === 'back' ? 'code' : 'shrink', file });
@@ -309,7 +345,9 @@ function askForPhoto(book, note = book.note) {
     onNumber: book.side === 'front' && (needsNumber(book.draft) || (book.draft.isbn && book.draft.volume === null)) ? typeNumber : undefined,
     onBackAgain: book.side === 'front' ? startBook : undefined,
     onManual: () => fillByHand(book),
-  }));
+  });
+  screen.querySelector('h1').after(images.panel(() => askForPhoto(book)));
+  show(screen);
 }
 
 function setPhoto(book, blob) {
@@ -326,7 +364,7 @@ async function startLive(book) {
   if (signal.aborted || document.hidden) { opened.stop(); return; }
   let isSnapped = false;
   const screen = liveScreen({
-    side: book.side, video: opened.video, saved: book.saved, auto: Boolean(detector), onStop: () => { session.live = false; askForPhoto(book); },
+    side: book.side, video: opened.video, saved: book.saved, auto: Boolean(detector), onSpine: () => photographSaved(book), onStop: () => { session.live = false; askForPhoto(book); },
     onSnap: async () => {
       if (isSnapped) return;
       isSnapped = true;
@@ -469,7 +507,7 @@ const STEPS = {
     } catch (error) {
       signal.throwIfAborted();
       console.error(error);
-      session.saved = { text: `${session.saved?.text ?? ''} Nie udało się sprawdzić pozostałych tomów serii.`.trim(), count: session.count };
+      report(`${session.saved?.text ?? ''} Nie udało się sprawdzić pozostałych tomów serii.`.trim(), 0);
       return { step: 'next' };
     }
   },
@@ -635,6 +673,10 @@ function openCompletion({ book, draft, series: scanned, matched, volume, otherIs
   const screen = completeScreen({
     volume, series, draft, view, otherIsbn, matched, texts: typed, rememberDefault: Boolean((texts ? mergeTexts(texts, base, proposed) : proposed).remember),
     onNotThis: () => openForm({ book, draft, series, matched, texts, base }),
+    onSpine: () => images.takeSpine({
+      volumeId: volume.id, onBack: () => show(screen.element),
+      onQueued: () => { show(screen.element); screen.setMessage('Zdjęcie grzbietu jest w kolejce.'); },
+    }),
     onSkip: () => (view.isComplete ? follow(book, { step: 'rest', draft, series }) : startBook()),
     onSubmit: current => submitCompletion({ book, draft, series, volume, view, screen, texts: current }),
   });
@@ -681,10 +723,10 @@ async function attempt(screen, work) {
   }
 }
 
-/** The message shown above the next photo. `added`: how many volumes were saved. */
-function report(text, added = 1) {
+/** The message shown above the next photo. `added`: how many volumes were saved. `spine`: { volumeId, volNumber } of the volume in hand. */
+function report(text, added = 1, spine = session.saved?.spine) {
   session.count += added;
-  session.saved = { text, count: session.count };
+  session.saved = { text, count: session.count, spine };
 }
 
 /** After a volume is saved: the remembered list follows the database, then the other volumes of the series are offered. */
@@ -719,7 +761,7 @@ async function submitCompletion({ book, draft, series, volume, view, screen, tex
   }
   if (plan.volumeUpdate?.isbn) noteVolume(volume.id, { isbn: plan.volumeUpdate.isbn });
   const name = `${series.name} ${volume.volNumber}`, filled = describePatch(plan);
-  report(filled ? `Uzupełniono: ${name} (${filled}).` : `${name}: wszystko było już zapisane.`, filled ? 1 : 0);
+  report(filled ? `Uzupełniono: ${name} (${filled}).` : `${name}: wszystko było już zapisane.`, filled ? 1 : 0, { volumeId: volume.id, volNumber: volume.volNumber });
   next();
 }
 
@@ -762,7 +804,7 @@ async function submit({ book, draft, series, matched, form, texts, base, shown }
   }
   noteVolume(book.volumeId, { seriesId: volume.seriesId, volNumber: volume.volNumber, isbn: volume.isbn });
   const stored = (newSeries ?? seriesUpdate)?.seriesIsbns ? ' ISBN serii zapamiętany.' : '';
-  report(`${newSeries ? 'Dodano nową serię i tom' : 'Dodano'}: ${current.name} ${volume.volNumber}.${stored}`);
+  report(`${newSeries ? 'Dodano nową serię i tom' : 'Dodano'}: ${current.name} ${volume.volNumber}.${stored}`, 1, { volumeId: book.volumeId, volNumber: volume.volNumber });
   next();
 }
 
@@ -771,10 +813,13 @@ onAuthStateChanged(auth, user => {
   $('login').hidden = Boolean(user);
   $('logout').hidden = !user;
   $('view').hidden = !user; // kept, so signing in again goes back to the same photo or form
-  if (!user) camera?.close();
-  else if (afterLogin) afterLogin();
-  else if (!$('view').hasChildNodes()) startBook();
+  if (!user) { camera?.close(); images.close(); return; }
+  images.open();
+  if (afterLogin) afterLogin();
+  else if (!$('view').hasChildNodes()) (params.has('tom') ? photographOne(params.get('tom')) : startBook());
 });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && auth.currentUser) images.refresh(); });
+window.addEventListener('online', () => images.online());
 $('login').addEventListener('submit', async event => {
   event.preventDefault();
   $('login-error').textContent = '';
