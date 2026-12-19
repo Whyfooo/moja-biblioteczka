@@ -242,12 +242,12 @@ const params = new URLSearchParams(location.search);
 const isTrial = params.get('proba') === '1';
 $('trial').hidden = !isTrial;
 const diag = isTrial ? (await import("./js/previewdiag.js")).createDiagnostics() : null; // why barcodes are not read from the preview
-let isDiagOn = false;          // after the first preview or photo the panel stays on every screen
+let isDiagOn = false;          // after the first preview or photo the panel stays on every screen of scanning codes
 
 const api = createScanApi({ getToken: forceRefresh => auth.currentUser.getIdToken(forceRefresh) });
 
 // Pictures of volumes: the queue works in the background of every screen.
-const images = createImageFlow({ api, show, withTimeout, isTrial, counter: $('queue-count') });
+const images = createImageFlow({ api, show: element => show(element, { isPicture: true }), withTimeout, isTrial, counter: $('queue-count') });
 
 let camera = null;             // running live preview
 let job = new AbortController(); // everything that belongs to the current screen; aborted when another screen appears
@@ -280,8 +280,8 @@ async function loadSeries(force = false) {
   return session.series;
 }
 
-/** Shows a screen and ends whatever the previous one was doing. Returns the signal of the new screen. */
-function show(element) {
+/** Shows a screen and ends whatever the previous one was doing. Returns the signal of the new screen. `isPicture`: a screen about a picture, not a code. */
+function show(element, { isPicture = false } = {}) {
   job.abort();
   job = new AbortController();
   camera?.stop();
@@ -289,7 +289,7 @@ function show(element) {
   afterLogin = null;
   $('view').replaceChildren(element);
   images.screenChanged();
-  if (isDiagOn) element.querySelector('.actions')?.before(diag.element);
+  if (isDiagOn && !isPicture) element.querySelector('.actions')?.before(diag.element);
   window.scrollTo(0, 0);
   element.querySelector('h1')?.focus({ preventScroll: true }); // screen readers announce the new screen
   return job.signal;
