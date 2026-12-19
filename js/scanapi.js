@@ -1,12 +1,14 @@
-// Requests of the scanner: the Worker (/scan, /lookup) and Open Library. No DOM or Firebase imports, so Node can test it.
+// Requests of the scanner: the Worker (/scan, /lookup, /series, /images) and Open Library. No DOM or Firebase imports, so Node can test it.
 // Every failure is a ScanError with a message for the owner, except a cancelled request: that one throws the abort reason.
 import { WORKER_URL } from './config.js';
 import { openLibraryUrl, parseOpenLibrary } from './openlibrary.js';
+import { fileName, readStored } from './queueflow.js';
 import { ScanError, readLookup, readPortion, readScan } from './scanflow.js';
 import { listVolumes } from './serieslist.js';
 
 // Longer than the limits in the Worker (30 s for Mistral, 10 s for the library), plus the upload on a slow network.
-const TIMEOUT_MS = { scan: 60_000, lookup: 20_000, series: 20_000, openlibrary: 15_000 };
+// A batch of pictures is a chain of requests to GitHub.
+const TIMEOUT_MS = { scan: 60_000, images: 120_000, lookup: 20_000, series: 20_000, openlibrary: 15_000 };
 /** 400 records. Longer than any real series, so it only stops an endless loop. */
 const MAX_PORTIONS = 10;
 
@@ -33,14 +35,15 @@ export function createScanApi({ getToken, fetchImpl = (...args) => fetch(...args
     }
   }
 
-  async function askWorker(service, type, body, parse, signal) {
+  /** `type` is null for a form: the browser adds it with the boundary. */
+  async function askWorker(service, type, body, parse, signal, search = '') {
     for (const isRetry of [false, true]) {
       const authorization = `Bearer ${await token(isRetry, service)}`;
       signal.throwIfAborted();
-      const options = { method: 'POST', headers: { Authorization: authorization, 'Content-Type': type }, body };
-      const answer = await send(service, `${WORKER_URL}/${service}`, options, signal, async response => {
+      const options = { method: 'POST', headers: { Authorization: authorization, ...(type && { 'Content-Type': type }) }, body };
+      const answer = await send(service, `${WORKER_URL}/${service}${search}`, options, signal, async response => {
         if (response.status === 401 && !isRetry) return undefined; // once more with a fresh token
-        if (!response.ok) throw new ScanError(response.status, service);
+        if (!response.ok) throw Object.assign(new ScanError(response.status, service), { details: await response.json().catch(() => null) });
         const value = parse(await response.json());
         if (value === null) throw new ScanError('answer', service);
         return value;
@@ -68,6 +71,13 @@ export function createScanApi({ getToken, fetchImpl = (...args) => fetch(...args
         since = portion.next;
       }
       return { volumes: listVolumes(isbn, records), truncated: true };
+    },
+
+    /** Photos from the queue (js/queueflow.js) -> Map: entry ID -> address in the image repository. `dry`: checked, but not stored. */
+    images(batch, { dry }, signal) {
+      const form = new FormData();
+      for (const entry of batch) form.append(fileName(entry), entry.blob, 'obraz.webp');
+      return askWorker('images', null, form, raw => readStored(raw, batch), signal, dry ? '?dry=1' : '');
     },
 
     /** Books that Open Library knows, possibly none. The token is never sent there. */

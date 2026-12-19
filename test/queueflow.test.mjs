@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BATCH_FILES, IDLE_MS, LATE_MS, addEntry, applySent, nextBatch, resolveConflict, summary, timeToSend } from '../js/queueflow.js';
+import {
+  BATCH_FILES, IDLE_MS, LATE_MS, addEntry, applySent, fieldsToRemove, nextBatch, planImage, readStored, rejectEntry, resolveConflict, sendFailure, summary, timeToSend,
+} from '../js/queueflow.js';
 
 const photo = (id, volumeId = id, values = {}) => ({ id, kind: 'spine', volumeId, label: id, blob: { size: 10_000 }, ratio: 17, previousUrl: '', addedAt: 0, ...values });
 const queue = (...photos) => photos.reduce(addEntry, []);
@@ -62,6 +64,53 @@ test('resolveConflict: send over the current picture, or drop', () => {
 
 test('summary: counts and a late publication', () => {
   const entries = [photo('a'), photo('b'), photo('c')].map((e, i) => ({ ...e, state: ['queued', 'sent', 'conflict'][i], sentAt: 0 }));
-  assert.deepEqual(summary(entries, LATE_MS), { queued: 1, sent: 1, conflict: 1, late: false });
+  assert.deepEqual(summary(entries, LATE_MS), { queued: 1, sent: 1, conflict: 1, rejected: 0, late: false });
   assert.equal(summary(entries, LATE_MS + 1).late, true);
+});
+
+test('addEntry: the older photo was sent while the new one was being prepared', () => {
+  const sent = applySent(queue(photo('a', 'v1', { previousUrl: 'old' })), [], new Map([['a', { url: 'ua' }]]), 5);
+  assert.equal(addEntry(sent, photo('b', 'v1', { previousUrl: 'old' }))[0].previousUrl, 'ua');
+  assert.equal(addEntry(sent, photo('b', 'v1', { previousUrl: 'other' }))[0].previousUrl, 'other', 'somebody changed it: let the transaction see it');
+});
+
+test('rejectEntry: the bad photo no longer holds the others', () => {
+  const entries = rejectEntry(queue(photo('a'), photo('b')), 'a');
+  assert.deepEqual(nextBatch(entries).map(e => e.id), ['b']);
+  assert.equal(summary(entries, 0).rejected, 1);
+});
+
+const ID = 'AbCdEfGhIj0123456789', PAGES = 'https://biblioteczka-obrazy.github.io/obrazy/';
+test('readStored: every photo needs its own address', () => {
+  const batch = [photo('a', ID), photo('b', ID, { kind: 'cover' })];
+  const files = [{ name: `cover.${ID}`, url: `${PAGES}covers/${ID}-0123456789ab.webp` }, { name: `spine.${ID}`, url: `${PAGES}spines/${ID}-0123456789ab.webp` }];
+  assert.deepEqual([...readStored({ files }, batch)], [['a', files[1].url], ['b', files[0].url]]);
+  for (const bad of [null, {}, { files: [null] }, { files: [files[0]] }, { files: [files[0], { ...files[1], url: files[0].url }] }]) assert.equal(readStored(bad, batch), null);
+});
+
+test('planImage: only the picture the owner saw is replaced', () => {
+  const entry = photo('a', ID, { previousUrl: 'old' });
+  assert.deepEqual(planImage({ spineUrl: 'old' }, entry, 'new'), { update: { spineUrl: 'new', spineRatio: 17 }, result: { url: 'new' } });
+  assert.deepEqual(planImage({ spineUrl: 'new' }, entry, 'new'), { update: null, result: { url: 'new' } }, 'lost answer');
+  assert.deepEqual(planImage({ spineUrl: 'other' }, entry, 'new'), { update: null, result: { conflict: 'other' } });
+  assert.deepEqual(planImage({}, entry, 'new'), { update: null, result: { conflict: '' } }, 'removed in the meantime');
+  assert.deepEqual(planImage(null, entry, 'new'), { update: null, result: { gone: true } });
+  assert.deepEqual(planImage({ coverUrl: '' }, { ...entry, kind: 'cover', previousUrl: '' }, 'c').update, { coverUrl: 'c' }, 'a cover has no ratio');
+});
+
+test('fieldsToRemove: refuses when the picture is another one', () => {
+  assert.deepEqual(fieldsToRemove({ spineUrl: 'a' }, 'spine', 'a'), ['spineUrl', 'spineRatio']);
+  assert.throws(() => fieldsToRemove({ spineUrl: 'b' }, 'spine', 'a'), { code: 'changed' });
+});
+
+test('sendFailure: token, limit, network', () => {
+  const token = sendFailure({ code: 502, details: { error: 'storage refused' } }, 0);
+  assert.match(token.status.text, /„Ponów” zadziała dopiero po wymianie tokena/);
+  assert.match(token.status.link.href, /HANDOFF\.md#wymiana-tokena-githuba$/);
+  assert.equal(token.pause, 'hard');
+  const busy = sendFailure({ code: 429, details: { retryAfter: 90 } }, 1000);
+  assert.deepEqual([busy.pause, busy.notBefore], [null, 91_000]);
+  assert.equal(sendFailure({ code: 429, details: null }, 0).notBefore, 60_000);
+  for (const code of ['offline', 'timeout', 'unavailable', 502, undefined]) assert.equal(sendFailure({ code }, 0).pause, 'soft', String(code));
+  for (const code of [401, 403, 404, 500, 'old-format', 'permission-denied']) assert.equal(sendFailure({ code }, 0).pause, 'hard', String(code));
 });

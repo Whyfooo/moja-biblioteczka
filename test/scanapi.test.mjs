@@ -83,6 +83,19 @@ test('timeout is an error, cancelling is not a ScanError', async () => {
   } finally { clearInterval(alive); }
 });
 
+test('images: a form with named files, the dry run, addresses of every photo', async () => {
+  const ID = 'AbCdEfGhIj0123456789', entry = { id: 'e1', kind: 'spine', volumeId: ID, blob: new Blob(['x'], { type: 'image/webp' }) };
+  const url = `https://biblioteczka-obrazy.github.io/obrazy/spines/${ID}-0123456789ab.webp`;
+  const { api, calls } = setup([json({ files: [{ name: `spine.${ID}`, url }] }), json({ files: [] }), json({ error: 'storage busy', retryAfter: 30 }, 429)]);
+  assert.deepEqual([...await api.images([entry], { dry: true }, never)], [['e1', url]]);
+  assert.match(calls[0].url, /\/images\?dry=1$/);
+  assert.deepEqual(calls[0].headers, { Authorization: 'Bearer old' }, 'the browser adds the type with the boundary');
+  assert.deepEqual([...calls[0].body.keys()], [`spine.${ID}`]);
+  await fails(api.images([entry], { dry: false }, never), 'answer');
+  assert.match(calls[1].url, /\/images$/);
+  await assert.rejects(api.images([entry], { dry: false }, never), { code: 429, details: { error: 'storage busy', retryAfter: 30 } });
+});
+
 test('Open Library: no token, every bad status is its failure, not a Worker message', async () => {
   const { api, calls } = setup([json({ [`ISBN:${VOL}`]: { details: { title: 'Lorem, Vol. 2' } } })]);
   const [book] = await api.openLibrary([VOL], never);
