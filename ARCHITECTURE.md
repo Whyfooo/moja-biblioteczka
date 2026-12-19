@@ -19,6 +19,7 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/inputs.js` | Parsery pól panelu: grubość, wymiary, strony, ISBN. `null` = puste, `undefined` = błąd. Bez importów. |
 | `js/volumes.js` | Numery tomów: parsowanie wpisu zbiorczego i pola pojedynczego (także 6.5), duplikaty, zapis zakresów, odmiana „tom”. |
 | `js/shelves.js` | Kolejność serii: `moveSeries` (przeciąganie), `nextOrder`, `parseOrder`. Bez importów. |
+| `js/shelfheight.js` | Czyste: wysokość tomu na rysunku (tom → seria → domyślne 190 mm) i dopisek do popupu. Domyślnej wysokości nigdy nie zapisywać. Jeszcze niepodpięte (5b). |
 | `js/scanflow.js` | Skaner, czysta logika: sprawdzanie odpowiedzi, następny krok, `ScanError` i wszystkie komunikaty błędów. |
 | `js/openlibrary.js`, `js/seriesmatch.js` | Czyste: odczyt odpowiedzi Open Library; dopasowanie serii po ISBN i nazwie, wyszukiwanie, zapis wydawcy. |
 | `js/seriespick.js`, `js/publishers.js` | Czyste: ręczny wybór serii. Czy katalog podaje inną serię (`isOtherSeries`); wydawca po prefiksie ISBN (`publisherByIsbn`, tabela prefiksów policzona w BN). |
@@ -45,7 +46,7 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/imagesave.js` | Firestore obrazów: odczyt tomu, transakcja paczki, usunięcie zdjęcia i wersje próbne. |
 | `js/imageview.js`, `js/imageflow.js` | Ekrany zdjęć i kolejki; przebieg od zdjęcia do kolejki, panel kolejki. |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, obrazy (`homography`, `spine`, `imageurl`, `queueflow`, `imagesender`), skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `shelfheight.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, obrazy (`homography`, `spine`, `imageurl`, `queueflow`, `imagesender`), skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -138,7 +139,7 @@ Jak dodać endpoint: obiekt `Endpoint` i wpis w `ENDPOINTS` w `index.ts` (CORS, 
 - `draft.fromList` mówi, które dane przyszły z listy serii, żeby zmiana numeru je cofnęła (`withNumber`).
 - Zdjęcie tyłu (z aparatu i z „Pstryk”): krok `code` szuka kodu w telefonie. Znaleziony idzie prosto do `lookup`, a `book.unread` pamięta zdjęcie. Gdy katalogi nie wskażą tomu (`needsPrintedNumbers`), zdjęcie czyta jednak Mistral.
 - **Błąd zatrzymuje się na swoim kroku** i „Spróbuj ponownie” zaczyna od niego, więc błąd BN nie kosztuje drugiego zapytania do Mistrala.
-- `show()` przerywa wszystko, co robił poprzedni ekran (`AbortController`), i wyłącza kamerę. Po każdym `await` trzeba sprawdzić `signal.aborted`.
+- `show()` przerywa wszystko, co robił poprzedni ekran (`AbortController`), i wyłącza kamerę. Po każdym `await` trzeba sprawdzić `signal.aborted`. Ekrany obrazów wołają je z `isPicture`, żeby nie dostały panelu diagnostyki kodów.
 - Po wygaśnięciu sesji ekran jest tylko ukrywany, więc po zalogowaniu zdjęcie i formularz wracają.
 
 Niezmienniki skanera:

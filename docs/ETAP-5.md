@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b w toku.
+**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b: logika gotowa, podglądy czekają na ocenę.
 
 ## Kontekst
 
@@ -189,7 +189,7 @@ Gdy token wycieknie: usuń go na GitHubie i powtórz kroki 5–7.
 **Wydajność:** pomiar na atrapie z 616 obrazami, bez innych procesów w tle. Po wygaśnięciu cache Pages przeglądarka pyta o każdy widoczny obraz od nowa. Jeśli będzie to widać, zaproponuję rozwiązanie.
 
 **Drobne poprawki do zrobienia w 5b:**
-- „Diagnostyka podglądu” ze skanowania kodów jest widoczna pod ekranami zdjęcia grzbietu. Powinna się tam chować.
+- „Diagnostyka podglądu” ze skanowania kodów jest widoczna pod ekranami zdjęcia grzbietu. Powinna się tam chować. **Zrobione 19.12.2026.**
 
 ## 5c: zdjęcie rzędu
 

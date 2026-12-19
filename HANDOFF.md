@@ -22,14 +22,14 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. 5b w toku |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b: logika gotowa, podglądy czekają na ocenę właściciela**, opis w „Etap 5b” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (230 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (234 testy `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -403,9 +403,28 @@ Decyzje techniczne:
 - Zdjęcia systematycznie dają grzbiet za szeroki o ok. 0,4–1 mm (w jednym zdjęciu 1,4 mm), czyli wysokość zaniżoną o 2–6%. Prawdopodobnie rogi lądują minimalnie na zewnątrz krawędzi. Bramka 5d musi to zmierzyć; do rozważenia poprawka systematyczna albo instrukcja „na krawędzi, raczej do środka”.
 - Grubości w bazie są w pełnych milimetrach i bywają błędne o 1 mm. Kontrola z progiem 1,5 mm słusznie oznaczyłaby Kara no Kyoukai 3 (próg przekraczają dwa z trzech zdjęć).
 
-**Drobne poprawki na 5b** (lista w `docs/ETAP-5.md`, 5b): „Diagnostyka podglądu” ze skanowania kodów jest widoczna pod ekranami zdjęcia grzbietu; powinna się tam chować.
-
 **Narzędzia (lokalne):** `node tmp/atrapa/s8.mjs`, `shots5a.mjs` (podglądy do `tmp/obrazy/`).
+
+### Etap 5b: regał w prawdziwych proporcjach (w toku, 19.12.2026)
+
+**STOP na ocenę podglądów** `tmp/obrazy/5b-*.png`. W repo jest logika (`js/shelfheight.js`, jeszcze niepodpięta) i poprawka diagnostyki. `index.html` jest bez zmian.
+
+- **Szkic regału** tworzy `tmp/atrapa/draft5b.mjs` (lokalny): czyta `index.html` i zapisuje `tmp/obrazy/index-5b.html`, a z `--apply` zmienia sam `index.html`. Po akceptacji: `--apply`, wersja v1.16, sprawdzenia jeszcze raz, dokumenty.
+- **Do decyzji właściciela:** wygląd oznaczenia nieznanej wysokości: A (biało-czarna krawędź 3 px) albo B (złota 2 px, rekomendowana). Dotyczy 509 z 616 tomów.
+- **Diagnostyka podglądu** nie pokazuje się już na ekranach zdjęcia grzbietu i listy konfliktów, a wraca przy skanowaniu kodów.
+
+Decyzje techniczne:
+- Wysokość spoza 50–500 mm (limity panelu) jest pomijana, żeby błędny dokument nie rozciągnął półki. Źródła `openlibrary` i `estimate` mają w popupie „ok.”, tak jak `bn`.
+- Na ekranie do 860 px regały stoją obok siebie w jednym przewijanym rzędzie, a napis „Regał N” trzyma się lewej krawędzi.
+- Popup wyższy od ekranu przewija się w środku. Dotąd na małym telefonie był ucięty z obu stron, razem z przyciskiem zamykania.
+
+Sprawdzone na szkicu, w Firefoksie na atrapie z katalogiem z kopii i zmyślonymi obrazami: ten sam układ tomów na półkach co w v1.15, filtry, wyszukiwarka, popup, strzałki, złe i brakujące adresy obrazów.
+Dziś na telefonie (390 px) ucięte jest 185 px lewego brzegu regału; w szkicu widać go od krawędzi.
+
+**Wydajność z 616 obrazami** (Firefox bez okna, komputer, serwer lokalny): rysowanie regałów 33 zamiast 18 ms, przy rozmiarze telefonu 25 zamiast 16 ms; przewijanie przy rozmiarze telefonu bez różnicy.
+Pierwsze wejście pobiera 325 obrazów przy rozmiarze telefonu i 482 na komputerze, bo `loading="lazy"` bierze też to, co jest blisko ekranu. Prawdziwy telefon i sieć niesprawdzone.
+
+**Narzędzia (lokalne):** z `DRAFT=tmp/obrazy/index-5b.html PICS=1`: `shots5b.mjs` (podglądy i sprawdzenia), `variant5b.mjs`, `perf5b.mjs` (uruchamiać bez niczego w tle), `cold5b.mjs`. Diagnostyka: `s9.mjs`.
 
 ## Propozycje
 
@@ -540,4 +559,7 @@ Decyzje techniczne:
 | `e08abe9` | 19.12.2026 | 5a: v1.15, dokumenty |
 | `d4bf950` | 19.12.2026 | Dokumenty: publikacja obrazów dobiega do końca, nowsza paczka zastępuje tylko czekającą |
 | `a82e7bf` | 19.12.2026 | Wyniki pomiarów z testów 5a, poprawka na 5b |
-| (ten commit) | 19.12.2026 | Wyniki prawdziwego zapisu, 5a zamknięty |
+| `a3eea30` | 19.12.2026 | Wyniki prawdziwego zapisu, 5a zamknięty |
+| `a37e167` | 19.12.2026 | 5b: wysokość tomu na rysunku (`js/shelfheight.js`), niepodpięta |
+| `3f67331` | 19.12.2026 | 5b: diagnostyka podglądu schowana na ekranach zdjęcia |
+| (ten commit) | 19.12.2026 | Dokumenty: 5b czeka na ocenę podglądów |
