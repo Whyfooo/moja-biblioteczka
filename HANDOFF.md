@@ -22,7 +22,7 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) gotowy lokalnie, podglądy zatwierdzone, czeka na push i testy właściciela**, opis w „Etap 5b” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c w toku**, opis w „Etap 5c” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
@@ -407,7 +407,13 @@ Decyzje techniczne:
 
 ### Etap 5b: regał w prawdziwych proporcjach (v1.16, 19.12.2026)
 
-**STOP: push i testy właściciela** (lista w `docs/ETAP-5.md`, „Twoje testy na telefonie”). Workera nie trzeba wdrażać. Format danych bez zmian, strona niczego nowego nie zapisuje.
+**Status: zamknięty 19.12.2026.** v1.16 wdrożona i przetestowana. Workera nie trzeba było wdrażać. Format danych bez zmian, strona niczego nowego nie zapisuje.
+
+**Wyniki testów (19.12.2026, zgłoszone przez właściciela):**
+- **Telefon:** przewijanie w bok, filtry, wyszukiwarka i popup ze strzałkami działają.
+- **Komputer:** oznaczenie nieznanej wysokości widać tylko po zalogowaniu.
+- **Przeciąganie na produkcji:** seria przeciągnięta tam i z powrotem, `restore-diff` bez różnic w `order` i `bookcase`.
+- **Pierwszy prawdziwy grzbiet** (Puste Granice 3) jest widoczny na regale.
 
 Decyzje właściciela (19.12.2026):
 - **Oznaczenie nieznanej wysokości:** złota przerywana krawędź 2 px, tylko po zalogowaniu. Wariant biało-czarny 3 px odrzucony. Dotyczy 509 z 616 tomów.
@@ -570,4 +576,5 @@ Pierwsze wejście pobiera 325 obrazów przy rozmiarze telefonu i 482 na komputer
 | `a37e167` | 19.12.2026 | 5b: wysokość tomu na rysunku (`js/shelfheight.js`), niepodpięta |
 | `3f67331` | 19.12.2026 | 5b: diagnostyka podglądu schowana na ekranach zdjęcia |
 | `8b1c1a5` | 19.12.2026 | Dokumenty: 5b czeka na ocenę podglądów |
-| (ten commit) | 19.12.2026 | 5b: regał podpięty, v1.16, dokumenty |
+| `3d8345f` | 19.12.2026 | 5b: regał podpięty, v1.16, dokumenty |
+| (ten commit) | 19.12.2026 | Wyniki testów 5b, 5b zamknięty |
