@@ -38,7 +38,8 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
 | `js/homography.js`, `js/spine.js` | Czyste: geometria prostokąta na zdjęciu (proporcje, przechył); rogi startowe i sprawdzenie grzbietu (`planSpine`). |
-| `js/row.js`, `js/rowview.js` | Zdjęcie rzędu (etap 5c, **jeszcze niepodpięte**). Pierwszy czysty: wybór tomów, linie podziału, cięcie (`planRow`), raport pomiarów (`rowReport`). Drugi: ekrany. |
+| `js/row.js` | Czyste: zdjęcie rzędu. Wybór tomów, linie podziału, cięcie (`planRow`), raport pomiarów trybu próbnego (`rowReport`). |
+| `js/rowview.js`, `js/rowflow.js`, `js/rowdata.js` | Zdjęcie rzędu: ekrany, przebieg od serii do kolejki, odczyt wszystkich tomów. Ładowane dynamicznie ze `scan.html`. |
 | `js/warp.js` | Canvas: otwarcie zdjęcia w pełnym rozmiarze, obrót, prostowanie, zapis WebP. |
 | `js/imageurl.js` | Czyste: jedyne miejsce, które uznaje adres z repo obrazów (`safeSpineUrl`, `ownImageUrl`) i tworzy adres zapasowy. |
 | `js/queueflow.js` | Czyste: reguły kolejki zdjęć, decyzja o zapisie do tomu (`planImage`), teksty błędów wysyłki. |
@@ -173,6 +174,7 @@ Droga zdjęcia: `takeSpine` (`js/imageflow.js`) → rogi → prostowanie → „
 | `rejected` | Worker nigdy nie przyjmie tego pliku. Odłożony, żeby nie blokował reszty |
 
 - **Wejścia:** link po zapisie tomu i na „Masz już ten tom” w skanerze, przycisk „Grzbiet” w panelu i link w popupie (po zalogowaniu). Dwa ostatnie otwierają `scan.html?tom=<ID>`, z popupu także `&skad=regal`.
+- **Rząd:** link „Zdjęcie rzędu grzbietów” na ekranie tyłu okładki → `js/rowflow.js`: seria → ułożenie → rogi → linie → wycięte grzbiety → ta sama kolejka (`images.enqueue`).
 - **Wysyłka** trwa w tle każdego ekranu skanera: po 12 zdjęciach, po minucie ciszy, po „Wyślij” i zaraz po otwarciu. Panel kolejki wstawia `images.panel(back)`, a na pozostałych ekranach licznik jest w nagłówku.
 - **Po błędzie:** `soft` rusza znowu po powrocie sieci albo nowym zdjęciu, `hard` (token, sesja, konfiguracja) dopiero po „Ponów” lub ponownym otwarciu, limit GitHuba sam po wskazanym czasie.
 
@@ -248,6 +250,7 @@ W v1 grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowy
 | `note` | string | tylko po edycji tomu, pola może nie być |
 | `spineUrl` | string | opcjonalne: pełny adres zdjęcia grzbietu w repo obrazów. Brak pola = kolorowy grzbiet |
 | `spineRatio` | number | opcjonalne: zmierzona wysokość / szerokość grzbietu. Usuwane razem ze `spineUrl`. Może go nie być przy zdjęciu z rzędu, gdy linii nie ustawiono ręcznie |
+| `spineRatioFrom` | `single` / `row` | opcjonalne: z jakiego zdjęcia jest `spineRatio`. **Brak = `single`.** Powstaje i znika razem z nim |
 
 `sources` mówi, skąd są `spineMm`, `heightMm`, `widthMm` i `pages`: `manual` (pomiar), `bn` (wysokość w pełnych cm,
 prawdopodobnie w górę), `openlibrary`, `estimate` (szacunek). Wartość `null` nie ma wpisu. Zapis ręczny przechodzi przez `withManualSources`.
@@ -271,7 +274,7 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - Dokumentów w innym formacie nie wolno po cichu pomijać tam, gdzie wynik decyduje o zapisie. Do rysowania `splitByVersion`, przed zapisem `requireCurrent`.
 - Seria z tomami nie może zostać usunięta. Panel sprawdza to świeżym odczytem przez `js/serverdata.js`, nie listą w pamięci.
 - Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
-- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js`, `js/imagesave.js` i `js/volumeindex.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
+- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js`, `js/imagesave.js`, `js/rowdata.js` i `js/volumeindex.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
 - Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { project, squareToQuad, unproject } from '../js/homography.js';
 import {
-  MAX_ROW, confirmLine, keepLines, lineEnds, measureRow, moveLine, nextLine, placeInRow, planRow, rowCandidates, rowReport, seriesToDo, startLines,
+  MAX_ROW, confirmLine, keepLines, lineEnds, measureRow, moveLine, nextLine, placeInRow, planRow, rowCandidates, rowNeighbours, rowReport, seriesToDo, startLines,
 } from '../js/row.js';
 import { BATCH_FILES } from '../js/queueflow.js';
 
@@ -48,6 +48,8 @@ test('rowCandidates: no picture, not in the queue, sorted; unknown thickness and
   assert.deepEqual(single.map(s => [s.volume.volNumber, s.reason]), [[4, 'spine'], [5, 'height']]);
   const rounded = { id: 's', heightMm: 190, sources: { heightMm: 'bn' } };
   assert.equal(rowCandidates(rounded, [volume(1, ruler(180)), volume(2)]).ready.length, 2, 'the height from BN is rounded, so it decides nothing');
+  const alone = rowCandidates(rounded, [volume(1)]);
+  assert.deepEqual([alone.ready.length, alone.single[0].reason], [0, 'alone']);
 });
 
 test('seriesToDo: only unfinished ones, in the order of the shelves', () => {
@@ -55,6 +57,13 @@ test('seriesToDo: only unfinished ones, in the order of the shelves', () => {
   const volumes = ['new', 'b', 'a2', 'a1', 'done'].map((seriesId, i) => volume(i, { seriesId, ...(seriesId === 'done' && { spineUrl: 'u' }) }));
   volumes.push(volume(9, { seriesId: 'b', spineUrl: 'u' }), volume(8, { seriesId: 'b', spineMm: null }));
   assert.deepEqual(seriesToDo(series, volumes).map(s => [s.series.id, s.left, s.total]), [['a1', 1, 1], ['a2', 1, 1], ['b', 2, 3], ['new', 1, 1]]);
+});
+
+test('rowNeighbours: what stands beside and among the chosen volumes', () => {
+  const all = [1, 2, 3, 4, 6.5, 8].map(n => volume(n)), pick = (...numbers) => all.filter(v => numbers.includes(v.volNumber));
+  const { left, right, between } = rowNeighbours(pick(2, 4), all);
+  assert.deepEqual([left.volNumber, right.volNumber, between.map(v => v.volNumber)], [1, 6.5, [3]]);
+  assert.deepEqual(rowNeighbours(all, all), { left: null, right: null, between: [] });
 });
 
 test('lines start from the thickness', () => {
@@ -146,7 +155,25 @@ test('rowReport: corners too far out spoil only the first and the last volume', 
   near(report.edge.diffMm, 0.8, 0.2);
   near(report.whole.diffMm, 1.6, 0.6);
   near(report.photoHeightMm, 180, 2);
-  assert.deepEqual(report.rows.map(r => r.isEdge), [true, false, false, false, true]);
+  assert.deepEqual(report.rows.map(r => r.place), ['edge', 'inner', 'inner', 'inner', 'edge']);
+  const shelf = rowReport({ series, volumes, setup: { variant: 'shelf', seamLeft: false, seamRight: true }, ...planRow(corners, exactLines(widths, corners, options), 3000, 4000) });
+  assert.deepEqual([shelf.rows[4].place, shelf.edge.count, shelf.seam.count, shelf.setup.variant], ['seam', 1, 1, 'shelf']);
+});
+
+test('rowReport: confirmed lines are counted apart, and moving them later shows how wrong they were', () => {
+  // The database says 10, 10, 10, 10, but the third volume is really 1 mm thicker.
+  const real = [10, 10, 11, 10], stored = [10, 10, 10, 10], corners = rowCorners(41, 180), volumes = stored.map((spineMm, i) => volume(i + 1, { spineMm }));
+  const report = lines => rowReport({ series: { id: 's', ...ruler(180) }, volumes, lines, ...planRow(corners, lines, 3000, 4000) });
+  let lines = [0, 1, 2].reduce(confirmLine, startLines(stored));
+  const first = report(lines);
+  assert.deepEqual([first.confirmed.count, first.inner.count, first.edge.count, first.refined.count], [4, 0, 0, 0]);
+  assert.ok(Math.abs(first.confirmed.diffMm) < 0.4, 'looks good although the lines are wrong');
+  exactLines(real, corners).forEach((line, i) => { lines = moveLine(moveLine(lines, stored, i, line.at + 0.01), stored, i, line.at); });
+  const second = report(lines);
+  assert.deepEqual([second.confirmed.count, second.refined.count], [0, 3]);
+  near(second.refined.maxMm, 0.5, 0.02);
+  near(second.rows[2].diffMm, 1, 0.1);
+  assert.ok(keepLines(lines, stored, corners, corners.map(p => P(p.x + 1, p.y))).every(l => !('fittedAt' in l)), 'other corners: the old place means nothing');
 });
 
 test('rowReport: what was not measured is not counted', () => {
@@ -155,6 +182,7 @@ test('rowReport: what was not measured is not counted', () => {
   const plan = planRow(corners, exactLines(widths, corners), 3000, 4000), rounded = { id: 's', heightMm: 190, sources: { heightMm: 'bn' } };
   const blind = rowReport({ series: rounded, volumes, ...plan });
   assert.deepEqual([blind.heightMm, blind.inner, blind.whole.photoMm, blind.rows[0].photoMm], [null, { count: 0, diffMm: null }, null, null]);
+  assert.deepEqual(blind.refined, { count: 0, meanMm: null, maxMm: null });
   assert.ok(blind.rows[0].ratio > 17);
   const other = rowReport({ series: rounded, volumes, seriesVolumes: [...volumes, volume(9, ruler(180))], ...plan });
   assert.deepEqual([other.heightMm, other.inner.count, other.rows[2].diffMm, other.whole.rulerMm], [180, 1, null, null]);

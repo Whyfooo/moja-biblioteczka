@@ -30,6 +30,7 @@ export function rowCandidates(series, volumes, waiting = new Set()) {
     else if (own && common && Math.abs(own - common) > SAME_HEIGHT_MM) single.push({ volume, reason: 'height' });
     else ready.push(volume);
   }
+  if (ready.length === 1) single.push({ volume: ready.pop(), reason: 'alone' });
   return { ready, single };
 }
 
@@ -45,12 +46,25 @@ export function seriesToDo(allSeries, volumes, waiting = new Set()) {
   });
 }
 
+/**
+ * What stands next to the chosen volumes on the shelf: { left, right, between }. `left` and `right` are the neighbours from the same series or null,
+ * `between` are volumes of the series that were not chosen, but stand among the chosen ones.
+ */
+export function rowNeighbours(chosen, seriesVolumes) {
+  const numbers = chosen.map(v => v.volNumber), first = Math.min(...numbers), last = Math.max(...numbers);
+  const others = seriesVolumes.filter(v => !chosen.some(c => c.id === v.id)).sort((a, b) => a.volNumber - b.volNumber);
+  return {
+    left: others.findLast(v => v.volNumber < first) ?? null, right: others.find(v => v.volNumber > last) ?? null,
+    between: others.filter(v => v.volNumber > first && v.volNumber < last),
+  };
+}
+
 // ---- DIVIDING LINES ----
 //
 // A line is { at, state }. `at` is its place along the real row: 0 = left edge, 1 = right edge. States:
 //   'auto'      nobody touched it, its place comes from the stored thickness and follows the nearest set lines
 //   'confirmed' the owner said that it fits. Its place still comes from the thickness, so it measures nothing
-//   'moved'     placed by hand
+//   'moved'     placed by hand. `fittedAt` is where it stood when the owner had said before that it fits, see rowReport
 // `widths` are the stored thicknesses of all volumes in the row.
 
 /** Puts the untouched lines between the nearest set ones, in proportion to the thickness. */
@@ -77,7 +91,9 @@ export function moveLine(lines, widths, index, at) {
   while (after < lines.length && lines[after].state === 'auto') after++;
   const room = (from, to) => NARROWEST * sum(widths.slice(from, to)) / sum(widths);
   const min = (lines[before]?.at ?? 0) + room(before + 1, index + 1), max = (lines[after]?.at ?? 1) - room(index + 1, after + 1);
-  return spread(lines.map((line, i) => (i === index ? { at: Math.min(max, Math.max(min, at)), state: 'moved' } : line)), widths);
+  return spread(lines.map((line, i) => (i === index ? {
+    at: Math.min(max, Math.max(min, at)), state: 'moved', ...(line.state === 'confirmed' ? { fittedAt: line.at } : 'fittedAt' in line && { fittedAt: line.fittedAt }),
+  } : line)), widths);
 }
 
 /** "It fits": the line stays where it is. One placed by hand is still a measurement. */
@@ -101,7 +117,7 @@ export const placeInRow = (corners, point) => unproject(squareToQuad(corners), p
 /** After the corners were corrected: the set lines stay where they are on the photo. When they do not fit any more, all start again. */
 export function keepLines(lines, widths, before, after) {
   const matrix = squareToQuad(before);
-  const moved = spread(lines.map(line => ({ ...line, at: placeInRow(after, project(matrix, line.at, 0.5)) })), widths);
+  const moved = spread(lines.map(line => ({ state: line.state, at: placeInRow(after, project(matrix, line.at, 0.5)) })), widths);
   const places = [0, ...moved.map(l => l.at), 1], total = sum(widths);
   const fits = widths.every((width, i) => places[i + 1] - places[i] >= NARROWEST * width / total - 1e-9);
   return fits ? moved : startLines(widths);
@@ -114,7 +130,7 @@ const round3 = value => Math.round(value * 1000) / 1000;
 export function measureRow(corners, photoWidth, photoHeight) {
   if (!isValidQuad(corners)) return { error: 'Rogi są w złej kolejności albo za blisko siebie. Ustaw je na rogach całego rzędu.' };
   const { ratio, tilt } = measure(corners, photoWidth, photoHeight);
-  if (tilt > MAX_TILT) return { error: `Zdjęcie jest zrobione pod kątem ok. ${Math.round(tilt)}°. Zrób nowe, prosto z góry.` };
+  if (tilt > MAX_TILT) return { error: `Zdjęcie jest zrobione pod kątem ok. ${Math.round(tilt)}°. Zrób nowe, z telefonem równolegle do grzbietów.` };
   return { ratio };
 }
 
@@ -141,32 +157,45 @@ export function planRow(corners, lines, photoWidth, photoHeight) {
 }
 
 // ---- HOW GOOD THE MEASUREMENT IS (trial mode, question for the gate of stage 5d) ----
+/** How the row was photographed: lying on a table, or standing on the shelf. A side may then be a seam with the next volume, not an edge. */
+export const FLAT = { variant: 'flat', seamLeft: false, seamRight: false };
+
 /**
  * Compares the photo with the ruler. Nothing of it is stored. `volumes` and `spines` (planRow) go in the same order, `seriesVolumes` are all
- * volumes of the series: one of them measured with a ruler is enough to know the height.
- * Returns { heightMm, rows: [{ volNumber, ratio, isEdge, isMeasured, photoMm, rulerMm, diffMm }], inner, edge, whole, photoHeightMm }.
- * `inner` and `edge` are { count, diffMm }: the mean difference of volumes between two lines and of the first and last one, whose outer side is
- * the edge of the row. `whole` is { photoMm, rulerMm, diffMm } of the row, which needs no lines. `photoHeightMm`: the height that the inner
- * volumes give, counted like in stage 5d. What cannot be counted is null.
+ * volumes of the series: one of them measured with a ruler is enough to know the height. `setup`: see FLAT.
+ * Returns { setup, heightMm, rows: [{ volNumber, ratio, place, isMeasured, photoMm, rulerMm, diffMm }], inner, seam, edge, confirmed, refined,
+ * whole, photoHeightMm }. What cannot be counted is null.
+ * `place`: 'inner' = between two lines, 'edge' = at the outer edge of the row, 'seam' = at a side of the row that is a seam with the next volume.
+ * `inner`, `seam`, `edge`: { count, diffMm }, the mean difference of volumes with both lines placed by hand. `confirmed`: the same for the others,
+ * with a line that the owner only confirmed. Such a line stands where the thickness from the database put it, so this difference is small even
+ * when the line is wrong. `refined` is the honest test of confirming: { count, meanMm, maxMm }, how far lines were moved after "it fits".
+ * `whole`: { photoMm, rulerMm, diffMm } of the row, which needs no lines. `photoHeightMm`: the height that the inner volumes give, counted like
+ * in stage 5d.
  */
-export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spines }) {
+export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spines, lines = [], setup = FLAT }) {
   const heightMm = rulerHeight(series) ?? seriesVolumes.map(rulerHeight).find(Boolean) ?? null;
+  const placeOf = i => {
+    const sides = [...(i === 0 ? [setup.seamLeft] : []), ...(i === volumes.length - 1 ? [setup.seamRight] : [])];
+    return !sides.length ? 'inner' : sides.every(Boolean) ? 'seam' : 'edge';
+  };
   const rows = volumes.map((volume, i) => {
-    const spine = spines[i], rulerMm = volume.sources?.spineMm === 'manual' ? volume.spineMm : null;
-    const photoMm = heightMm && spine.isMeasured ? heightMm / spine.ratio : null;
+    const spine = spines[i], rulerMm = volume.sources?.spineMm === 'manual' ? volume.spineMm : null, photoMm = heightMm && heightMm / spine.ratio;
     return {
-      volNumber: volume.volNumber, ratio: spine.ratio, isEdge: i === 0 || i === volumes.length - 1, isMeasured: spine.isMeasured,
+      volNumber: volume.volNumber, ratio: spine.ratio, place: placeOf(i), isMeasured: spine.isMeasured,
       photoMm, rulerMm, diffMm: photoMm !== null && rulerMm !== null ? photoMm - rulerMm : null,
     };
   });
-  const group = isEdge => {
-    const differences = rows.filter(r => r.isEdge === isEdge && r.diffMm !== null).map(r => r.diffMm);
+  const group = belongs => {
+    const differences = rows.filter(r => belongs(r) && r.diffMm !== null).map(r => r.diffMm);
     return { count: differences.length, diffMm: mean(differences) };
   };
-  const usable = rows.filter(r => !r.isEdge && r.isMeasured && r.rulerMm !== null);
+  const at = place => group(r => r.isMeasured && r.place === place);
+  const usable = rows.filter(r => r.place === 'inner' && r.isMeasured && r.rulerMm !== null);
   const rulerMm = rows.every(r => r.rulerMm !== null) ? sum(rows.map(r => r.rulerMm)) : null, photoMm = heightMm && heightMm / ratio;
+  const shifts = photoMm === null ? [] : lines.filter(l => 'fittedAt' in l).map(l => Math.abs(l.at - l.fittedAt) * photoMm);
   return {
-    heightMm, rows, inner: group(false), edge: group(true),
+    setup, heightMm, rows, inner: at('inner'), seam: at('seam'), edge: at('edge'), confirmed: group(r => !r.isMeasured),
+    refined: { count: shifts.length, meanMm: mean(shifts), maxMm: shifts.length ? Math.max(...shifts) : null },
     whole: { photoMm, rulerMm, diffMm: photoMm !== null && rulerMm !== null ? photoMm - rulerMm : null },
     photoHeightMm: usable.length ? sum(usable.map(r => r.rulerMm)) / sum(usable.map(r => 1 / r.ratio)) : null,
   };

@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b (v1.16) wdrożony, przetestowany i zamknięty; wyniki w HANDOFF.md, „Etap 5b”. 5c: logika i ekrany gotowe, czeka na ocenę podglądów.
+**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b (v1.16) wdrożony, przetestowany i zamknięty; wyniki w HANDOFF.md, „Etap 5b”. 5c (v1.17) gotowy, czeka na push i testy właściciela.
 
 ## Kontekst
 
@@ -44,6 +44,7 @@ Nowe pola są opcjonalne, tak jak `seriesIsbns`. Starsza strona je ignoruje, a e
 |---|---|---|
 | `spineUrl` | tom | pełny adres obrazu, jak `coverUrl`; brak = kolorowy prostokąt |
 | `spineRatio` | tom | zmierzona wysokość / szerokość grzbietu, przed zaokrągleniem do pikseli; w rzędzie tylko przy ręcznie ustawionych liniach (5c) |
+| `spineRatioFrom` | tom | skąd jest `spineRatio`: `single` (jeden grzbiet) albo `row` (rząd). Brak pola = `single` (tomy z 5a) |
 | `titleEn` | seria | angielski tytuł do szukania okładek (5e) |
 | `sources.*` = `photo` | seria, tom | nowe źródło dla `heightMm` i `spineMm` |
 
@@ -266,7 +267,9 @@ Zakresy dotyczą błędu ustawienia rogów 0,15–0,45 mm. Pomyłki o 1 mm zdję
 - **Pytanie do bramki: czy w rzędzie błąd jest mniejszy?** Wewnętrzna linia leży na styku dwóch grzbietów, więc rant i cień nie powinny jej przesuwać na zewnątrz. Skrajne tomy mają jedną krawędź zewnętrzną, więc spodziewam się ich błędu mniejszego niż przy pojedynczym zdjęciu, ale większego niż środkowych. Szpary między tomami mogą działać odwrotnie i pogrubiać środkowe.
   - **Pomiar (testy 5c, tryb próbny):** co najmniej 2 rzędy po 8–12 tomów z serii z wysokością zmierzoną linijką, **wszystkie linie przesunięte ręcznie**. Raport pokazuje `spineRatio` i różnicę dla każdego tomu oraz średnią osobno dla środkowych i skrajnych. Wyniki: „Kopiuj wyniki”.
   - **Dlaczego średnia:** grubości w bazie są w pełnych mm, więc pojedyncza różnica do ok. 0,5 mm nic nie znaczy.
-  - **Decyzja w 5d:** gdy średnia środkowych jest bliska zera, a skrajnych nie, wysokość serii liczyć tylko ze środkowych tomów, a `spineRatio` pojedynczych i skrajnych traktować jako gorszy pomiar albo poprawiać. Do tego 5d musi wiedzieć, z jakiego zdjęcia jest `spineRatio`. **Dziś baza tego nie zapisuje**, więc o ewentualnym polu trzeba zdecydować przed fotografowaniem całej kolekcji.
+  - **Decyzja w 5d:** gdy średnia środkowych jest bliska zera, a skrajnych nie, wysokość serii liczyć tylko ze środkowych tomów, a `spineRatio` pojedynczych i skrajnych traktować jako gorszy pomiar albo poprawiać. Rząd od pojedynczego zdjęcia odróżnia pole `spineRatioFrom` (od 5c). **Baza nie zapisuje, czy tom był skrajny ani czy rząd stał na regale.** Jeśli pomiary pokażą, że to ważne, trzeba dodać wartości tego pola przed fotografowaniem całej kolekcji.
+  - **Czy „Pasuje” może dawać `spineRatio`?** Rozstrzyga „Poprawka po „Pasuje””, a nie różnica od linijki, która przy tych liniach jest mała z założenia. Propozycja progu: średnio do 0,2 mm i najwyżej 0,5 mm.
+  - **Płasko czy z regału?** Ten sam rząd w obu wariantach, porównane średnie środkowych tomów.
 - **Grubości w bazie są w pełnych milimetrach i bywają błędne o 1 mm.** Kontrola z progiem 1,5 mm słusznie oznaczyłaby Kara no Kyoukai 3: wobec 20 mm z bazy różnice to 1,4, 2,4 i 2,2 mm, więc próg przekraczają dwa z trzech zdjęć.
 
 ## 5e: okładki
@@ -321,6 +324,15 @@ Za każdym razem: deploy (tylko 5a), push, 15 minut przerwy, potem `scan.html?pr
 | 5d | 3 serie porównane z linijką | jedna seria; celowo zła grubość o 3 mm ma się oznaczyć, potem poprawka |
 | 5e | Jujutsu Kaisen 9 (powinno być), Chainsaw Man 7 (może nie być) | jedna okładka z Open Library, jedna własna |
 
+**Testy 5c, po kolei.** Najpierw zmierz linijką wysokość dwóch serii po 8–12 tomów i wpisz ją w edycji serii w panelu.
+1. `scan.html?proba=1` → „Zdjęcie rzędu grzbietów” → seria → „Leży płasko” → zdjęcie i rogi.
+2. Linie, które wyglądają dobrze, zatwierdź „Pasuje”. Pozostałe przesuń. „Dalej” → „Kopiuj wyniki”.
+3. „Popraw linie” i przesuń **każdą** linię dokładnie na styk. „Dalej” → „Kopiuj wyniki”. Teraz raport ma poprawkę po „Pasuje” i pełne pomiary.
+4. Ten sam rząd „Prosto z regału”, od razu ze wszystkimi liniami przesuniętymi ręcznie. „Kopiuj wyniki”.
+5. Powtórz 1–4 dla drugiej serii. Przyślij wszystkie wyniki.
+6. Krótko: rząd 5 tomów, odznaczony grzbiet, „Do kolejki” i „Wyślij” (tryb próbny nic nie zapisuje).
+7. Prawdziwy zapis po rutynie kopii: jedna seria, jeden commit w repo obrazów, potem `restore-diff`. Resztę kolekcji dopiero po decyzji z wyników.
+
 **Dodatkowo w 5a, test zabezpieczeń** (na komputerze, gdy na Pages jest już pierwszy obraz):
 1. Na stronie GitHuba dodaj do repo obrazów `test.html` i `spines/test.html`. Po zielonym przebiegu Actions oba adresy na Pages mają dać **404**, a obraz ma nadal działać. Potem usuń oba pliki.
 2. Próba zmiany `.github/workflows/pages.yml` tokenem Workera ma się skończyć **odmową**. Polecenie jest pod listą; pyta o token bez pokazywania go i bez zapisu w historii. Gdyby zmiana przeszła, cofnij ją, usuń token i wracamy do planu.
@@ -341,7 +353,7 @@ Polecenie do punktu 2 (PowerShell, wkleić całość, token podać dopiero na py
 }
 ```
 
-Po zapisie `restore-diff.mjs --backup <kopia>` w trybie dry-run. Różnić się mogą tylko nowe pola (`spineUrl`, `spineRatio`, `titleEn`), w 5d także `heightMm` i `spineMm` ze źródłami, w 5e `coverUrl`.
+Po zapisie `restore-diff.mjs --backup <kopia>` w trybie dry-run. Różnić się mogą tylko nowe pola (`spineUrl`, `spineRatio`, `spineRatioFrom`, `titleEn`), w 5d także `heightMm` i `spineMm` ze źródłami, w 5e `coverUrl`.
 
 ## Ryzyka
 

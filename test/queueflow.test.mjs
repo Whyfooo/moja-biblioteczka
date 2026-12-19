@@ -40,7 +40,13 @@ test('nextBatch: a row goes in one request, never split, also next to single pho
 
 test('planImage: a photo that measured nothing stores no proportions and removes the old ones', () => {
   assert.deepEqual(planImage({ spineMm: 11 }, photo('a', 'a', { ratio: null }), 'new').update, { spineUrl: 'new' });
-  assert.deepEqual(planImage({ spineUrl: '', spineRatio: 16 }, photo('a', 'a', { ratio: null }), 'new').update, { spineUrl: 'new', spineRatio: null });
+  assert.deepEqual(planImage({ spineUrl: '', spineRatio: 16 }, photo('a', 'a', { ratio: null }), 'new').update, { spineUrl: 'new', spineRatio: null, spineRatioFrom: null });
+});
+
+test('planImage: the source of the proportions is stored with them', () => {
+  const from = values => planImage({}, photo('a', 'a', values), 'new').update.spineRatioFrom;
+  assert.equal(from({}), 'single', 'also photos that were in the queue before this field existed');
+  assert.equal(from({ rowId: 'r' }), 'row');
 });
 
 test('timeToSend: a full batch, a quiet minute, the button, and a limit of GitHub', () => {
@@ -104,7 +110,7 @@ test('readStored: every photo needs its own address', () => {
 
 test('planImage: only the picture the owner saw is replaced', () => {
   const entry = photo('a', ID, { previousUrl: 'old' });
-  assert.deepEqual(planImage({ spineUrl: 'old' }, entry, 'new'), { update: { spineUrl: 'new', spineRatio: 17 }, result: { url: 'new' } });
+  assert.deepEqual(planImage({ spineUrl: 'old' }, entry, 'new'), { update: { spineUrl: 'new', spineRatio: 17, spineRatioFrom: 'single' }, result: { url: 'new' } });
   assert.deepEqual(planImage({ spineUrl: 'new' }, entry, 'new'), { update: null, result: { url: 'new' } }, 'lost answer');
   assert.deepEqual(planImage({ spineUrl: 'other' }, entry, 'new'), { update: null, result: { conflict: 'other' } });
   assert.deepEqual(planImage({}, entry, 'new'), { update: null, result: { conflict: '' } }, 'removed in the meantime');
@@ -113,7 +119,7 @@ test('planImage: only the picture the owner saw is replaced', () => {
 });
 
 test('fieldsToRemove: refuses when the picture is another one', () => {
-  assert.deepEqual(fieldsToRemove({ spineUrl: 'a' }, 'spine', 'a'), ['spineUrl', 'spineRatio']);
+  assert.deepEqual(fieldsToRemove({ spineUrl: 'a' }, 'spine', 'a'), ['spineUrl', 'spineRatio', 'spineRatioFrom']);
   assert.throws(() => fieldsToRemove({ spineUrl: 'b' }, 'spine', 'a'), { code: 'changed' });
 });
 

@@ -2,7 +2,7 @@
 // The rules about lines and volumes are in js/row.js.
 import { project, squareToQuad } from './homography.js';
 import { bookSpine, controls, enlarge, fingerStep, messageLine, svg } from './imageview.js';
-import { MAX_ROW, confirmLine, lineEnds, moveLine, nextLine, placeInRow } from './row.js';
+import { FLAT, MAX_ROW, confirmLine, lineEnds, moveLine, nextLine, placeInRow, rowNeighbours } from './row.js';
 import { actions, button, choice, h, screen, seriesMeta, spine } from './scanview.js';
 import { volumesWord } from './volumes.js';
 
@@ -24,19 +24,43 @@ export function rowSeriesScreen({ items, search, onPick, onBack }) {
     h('div', { class: 'search' }, input), results, actions(button('Wróć', onBack)));
 }
 
-const REASONS = { spine: 'nie ma grubości', height: 'ma inną wysokość' };
+const REASONS = { spine: 'nie ma grubości', height: 'ma inną wysokość', alone: 'jedyny, który został' };
+const VARIANTS = {
+  flat: {
+    name: 'Leży płasko',
+    tips: ['Połóż rząd płasko, grzbietami do góry.', 'Dociśnij tomy do siebie i wyrównaj ich dolne krawędzie.', 'Zrób zdjęcie prosto z góry, bez lampy błyskowej.'],
+  },
+  shelf: {
+    name: 'Prosto z regału',
+    tips: [
+      'Dosuń grzbiety do przedniej krawędzi półki.', 'Tomy mają stać pionowo, dociśnięte do siebie.',
+      'Trzymaj telefon równolegle do grzbietów, na wysokości ich środka.', 'Zrób zdjęcie bez lampy błyskowej.',
+      'Prawa krawędź rzędu może być stykiem z następnym tomem serii.',
+    ],
+  },
+};
+const LAST_TIP = 'Cały rząd ma być w kadrze. Nie przycinaj zdjęcia w galerii.';
 
 /**
  * `ready` and `single` come from rowCandidates. The first ones are chosen; a tap takes a volume out of the row or puts it in. `queue` is the place of
- * the queue panel or null. `onFile(file, volumes)`, `onSingle(volume)`. Returns { element, setBusy, setMessage }.
+ * the queue panel or null. `seriesVolumes` are all volumes of the series. `picked` and `setup` (see FLAT) are what was chosen before, if anything.
+ * `onFile(file, volumes, setup)`, `onSingle(volume)`. Returns { element, setBusy, setMessage }.
  */
-export function rowPhotoScreen({ series, ready, single = [], note, queue, onFile, onSingle, onBack }) {
-  const chosen = new Set(ready.slice(0, MAX_ROW));
+export function rowPhotoScreen({ series, ready, single = [], seriesVolumes = ready, picked: before, setup = FLAT, note, queue, onFile, onSingle, onBack }) {
+  const chosen = new Set(before ?? ready.slice(0, MAX_ROW));
   const picked = () => ready.filter(v => chosen.has(v));
+  let { variant } = setup;
+  const box = isChecked => h('input', { type: 'checkbox', checked: isChecked });
+  // On the shelf the next volumes of the series usually stand beside the row.
+  const seams = { left: box(setup.variant !== 'shelf' || setup.seamLeft), right: box(setup.variant !== 'shelf' || setup.seamRight) };
+  const setupNow = () => {
+    const { left, right } = rowNeighbours(picked(), seriesVolumes), isShelf = variant === 'shelf';
+    return { variant, seamLeft: isShelf && Boolean(left) && seams.left.checked, seamRight: isShelf && Boolean(right) && seams.right.checked };
+  };
   const message = messageLine();
   const file = h('input', {
     type: 'file', accept: 'image/*', capture: 'environment', id: 'row-file', class: 'visually-hidden',
-    on: { change: event => { const [photo] = event.target.files; event.target.value = ''; if (photo) onFile(photo, picked()); } },
+    on: { change: event => { const [photo] = event.target.files; event.target.value = ''; if (photo) onFile(photo, picked(), setupNow()); } },
   });
   const take = h('label', { for: 'row-file', class: 'btn btn-main' });
   const chips = ready.map(volume => h('button', {
@@ -50,7 +74,18 @@ export function rowPhotoScreen({ series, ready, single = [], note, queue, onFile
       },
     },
   }, String(volume.volNumber)));
+  const tips = h('ul', { class: 'tips' }), beside = h('div', { class: 'beside-row' });
+  const tabs = Object.entries(VARIANTS).map(([key, { name }]) => h('button', { type: 'button', class: 'chip', 'data-variant': key, on: { click: () => { variant = key; render(); } } }, name));
   function render() {
+    for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.variant === variant);
+    tips.replaceChildren(...[...VARIANTS[variant].tips, LAST_TIP].map(text => h('li', {}, text)));
+    const { left, right, between } = rowNeighbours(picked(), seriesVolumes), isShelf = variant === 'shelf' && chosen.size > 1;
+    const seam = (input, side, volume) => h('label', { class: 'check' }, input, `Z ${side} rząd styka się z tomem ${volume.volNumber}`);
+    beside.replaceChildren(...[
+      isShelf && between.length > 0 && h('p', { class: 'note note-error' }, `Między nimi na regale: ${between.map(v => v.volNumber).join(', ')}. Wyjmij te tomy na czas zdjęcia.`),
+      isShelf && left && seam(seams.left, 'lewej', left), isShelf && right && seam(seams.right, 'prawej', right),
+    ].filter(Boolean));
+    beside.hidden = !beside.hasChildNodes();
     ready.forEach((volume, i) => chips[i].setAttribute('aria-pressed', chosen.has(volume)));
     file.disabled = chosen.size < 2;
     take.classList.toggle('btn-off', file.disabled);
@@ -62,17 +97,14 @@ export function rowPhotoScreen({ series, ready, single = [], note, queue, onFile
     note && h('p', { class: note.isError ? 'note note-error' : 'note note-ok', role: note.isError ? 'alert' : 'status' }, note.text),
     queue,
     ready.length > 0 && h('div', {},
-      h('h2', {}, 'Ułóż te tomy od lewej do prawej'),
+      h('h2', {}, 'Na zdjęciu, od lewej do prawej'),
       h('div', { class: 'chips', role: 'group', 'aria-label': 'Tomy na zdjęciu' }, ...chips)),
-    h('ul', { class: 'tips' },
-      h('li', {}, 'Połóż rząd płasko, grzbietami do góry.'),
-      h('li', {}, 'Dociśnij tomy do siebie i wyrównaj ich dolne krawędzie.'),
-      h('li', {}, 'Zrób zdjęcie prosto z góry, bez lampy błyskowej.'),
-      h('li', {}, 'Cały rząd ma być w kadrze. Nie przycinaj zdjęcia w galerii.')),
+    ready.length > 0 && h('div', { class: 'variants', role: 'group', 'aria-label': 'Jak stoi rząd' }, ...tabs),
+    ready.length > 0 && tips, ready.length > 0 && beside,
     single.length > 0 && h('div', {},
       h('h2', {}, 'Te tomy zrób osobno'),
       h('div', { class: 'links' }, ...single.map(({ volume, reason }) => button(`Tom ${volume.volNumber}: ${REASONS[reason]}`, () => onSingle(volume), 'btn-link')))),
-    actions(message, button('Inna seria', onBack), file, take));
+    actions(message, button('Inna seria', onBack), ready.length > 0 && file, ready.length > 0 && take));
   return controls(element, message);
 }
 
@@ -115,7 +147,7 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
 
   function advance() {
     lines = confirmLine(lines, current);
-    current = nextLine(lines, current) ?? current;
+    current = nextLine(lines, current) ?? (current + 1) % lines.length;
     draw();
   }
 
@@ -180,7 +212,6 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
     stage.setAttribute('aria-label', `Linia ${between}. Strzałki przesuwają, Enter zatwierdza.`);
     stage.setAttribute('aria-valuenow', Math.round(lines[current].at * 100));
     fits.textContent = isSet ? 'Następna' : 'Pasuje';
-    fits.disabled = isSet && !left;
     next.disabled = left > 0;
     lenses.forEach((lens, i) => drawLens(lens, ...LENS_PLACES[i]));
   }
@@ -242,13 +273,18 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
 const decimal = (value, digits) => (value === null ? '–' : value.toFixed(digits).replace('.', ','));
 const signed = value => (value === null ? '–' : Math.abs(value) < 0.05 ? '0,0' : `${value > 0 ? '+' : ''}${decimal(value, 1)}`);
 
+const PLACES = { inner: 'środkowy', seam: 'skrajny przy styku', edge: 'skrajny' };
+const setupText = ({ variant, seamLeft, seamRight }) => [`Wariant: ${VARIANTS[variant].name.toLowerCase()}`,
+  seamLeft && 'lewa krawędź to styk', seamRight && 'prawa krawędź to styk'].filter(Boolean).join(', ');
+
 /** Text of the report for the clipboard, with columns divided by tabs. */
 export function reportText(label, report) {
-  return [label, `wysokość z linijki: ${decimal(report.heightMm, 1)} mm`, 'tom\tmiejsce\tspineRatio\tze zdjęcia mm\tlinijka mm\tróżnica mm',
-    ...report.rows.map(r => [r.volNumber, r.isEdge ? 'skrajny' : 'środkowy', r.isMeasured ? decimal(r.ratio, 3) : 'bez pomiaru',
+  return [label, setupText(report.setup), `wysokość z linijki: ${decimal(report.heightMm, 1)} mm`, 'tom\tmiejsce\tlinie\tspineRatio\tze zdjęcia mm\tlinijka mm\tróżnica mm',
+    ...report.rows.map(r => [r.volNumber, PLACES[r.place], r.isMeasured ? 'ręcznie' : 'Pasuje', decimal(r.ratio, 3),
       decimal(r.photoMm, 2), decimal(r.rulerMm, 1), decimal(r.diffMm, 2)].join('\t')),
-    `środkowe, średnia różnica\t${decimal(report.inner.diffMm, 2)}\ttomów: ${report.inner.count}`,
-    `skrajne, średnia różnica\t${decimal(report.edge.diffMm, 2)}\ttomów: ${report.edge.count}`,
+    ...[['środkowe, ręcznie', report.inner], ['skrajne przy styku, ręcznie', report.seam], ['skrajne, ręcznie', report.edge], ['„Pasuje”', report.confirmed]]
+      .map(([name, { count, diffMm }]) => `${name}: średnia różnica\t${decimal(diffMm, 2)}\ttomów: ${count}`),
+    `przesunięcie po „Pasuje”: średnio, najwięcej\t${decimal(report.refined.meanMm, 2)}\t${decimal(report.refined.maxMm, 2)}\tlinii: ${report.refined.count}`,
     `cały rząd: zdjęcie, linijka, różnica\t${decimal(report.whole.photoMm, 1)}\t${decimal(report.whole.rulerMm, 1)}\t${decimal(report.whole.diffMm, 2)}`,
     `wysokość ze środkowych tomów\t${decimal(report.photoHeightMm, 1)}`].join('\n');
 }
@@ -266,15 +302,22 @@ function reportTable(label, report) {
   };
   return h('section', { class: 'report', 'aria-label': 'Pomiary ze zdjęcia' },
     h('h2', {}, 'Tryb próbny: pomiary ze zdjęcia'),
+    h('p', { class: 'note' }, `${setupText(report.setup)}.`),
     h('table', {},
       h('thead', {}, h('tr', {}, ...['Tom', 'spineRatio', 'zdjęcie', 'linijka', 'różnica'].map(name => h('th', { scope: 'col' }, name)))),
       h('tbody', {}, ...report.rows.map(r =>
-        row(`${r.volNumber}${r.isEdge ? ' ▪' : ''}`, r.isMeasured ? decimal(r.ratio, 2) : '–', decimal(r.photoMm, 1), decimal(r.rulerMm, 1), signed(r.diffMm))))),
-    h('p', { class: 'hint' }, 'Grubości w mm. ▪ to skrajny tom. Bez spineRatio: obok jest linia, której nie przesunięto.'),
+        row(`${r.volNumber}${r.place === 'edge' ? ' ▪' : r.place === 'seam' ? ' ▫' : ''}${r.isMeasured ? '' : ' P'}`, decimal(r.ratio, 2), decimal(r.photoMm, 1), decimal(r.rulerMm, 1), signed(r.diffMm))))),
+    h('p', { class: 'hint' }, 'Grubości w mm. ▪ skrajny tom, ▫ skrajny przy styku z następnym, P obok linii z „Pasuje” (tego spineRatio nie zapiszę).'),
     report.heightMm === null
       ? h('p', { class: 'note note-error' }, 'Seria nie ma wysokości z linijki, więc nie policzę milimetrów. Wpisz ją w panelu i powtórz zdjęcie.')
       : h('dl', { class: 'kept-list' },
-        summary('Środkowe tomy', group(report.inner)), summary('Skrajne tomy', group(report.edge)),
+        h('div', { class: 'report-group' }, 'Linie przesunięte ręcznie'),
+        summary('Środkowe tomy', group(report.inner)), report.seam.count > 0 && summary('Skrajne przy styku', group(report.seam)), summary('Skrajne tomy', group(report.edge)),
+        h('div', { class: 'report-group' }, 'Linie zatwierdzone „Pasuje”'),
+        summary('Tomy obok nich', group(report.confirmed)),
+        summary('Poprawka po „Pasuje”', report.refined.count ? `średnio ${decimal(report.refined.meanMm, 1)}, do ${decimal(report.refined.maxMm, 1)} mm (linii: ${report.refined.count})` : 'nie sprawdzono'),
+        h('p', { class: 'hint' }, '„Pasuje” zostawia linię tam, gdzie wskazała grubość z bazy, więc różnica jest mała z założenia. Żeby sprawdzić te linie, wróć do nich i przesuń je dokładnie na styk: poprawka pokaże ich błąd.'),
+        h('div', { class: 'report-group' }, 'Całość'),
         summary('Cały rząd', `${decimal(report.whole.photoMm, 1)} mm, linijka ${decimal(report.whole.rulerMm, 1)}`),
         summary('Wysokość', `${decimal(report.photoHeightMm, 1)} mm, linijka ${decimal(report.heightMm, 1)}`)),
     h('div', { class: 'links' }, button('Kopiuj wyniki', copy, 'btn-link'), copied));

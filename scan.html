@@ -162,6 +162,9 @@
   .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); gap: 0.5rem; }
   .chip { min-height: 2.75rem; border-radius: 4px; border: 1px dashed var(--gold-dim); background: none; color: var(--text-dim); font: 500 0.95rem 'JetBrains Mono', monospace; cursor: pointer; }
   .chip[aria-pressed=true] { border: 1px solid var(--gold); background: var(--bg3); color: var(--gold); }
+  .variants { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .beside-row { display: flex; flex-direction: column; gap: 0.75rem; }
+  .report-group { padding-top: 0.9rem; color: var(--gold); }
   .btn-off { opacity: 0.45; cursor: default; }
   .row-stage, .row-scale { --lens: clamp(4.5rem, 14vh, 7rem); width: min(100%, max(13rem, 100vh - 21.5rem - var(--lens)) * var(--ratio)); width: min(100%, max(13rem, 100dvh - 21.5rem - var(--lens)) * var(--ratio)); margin: 0 auto; }
   .row-stage { aspect-ratio: var(--ratio); cursor: ew-resize; }
@@ -284,7 +287,8 @@ let isDiagOn = false;          // after the first preview or photo the panel sta
 const api = createScanApi({ getToken: forceRefresh => auth.currentUser.getIdToken(forceRefresh) });
 
 // Pictures of volumes: the queue works in the background of every screen.
-const images = createImageFlow({ api, show: element => show(element, { isPicture: true }), withTimeout, isTrial, counter: $('queue-count') });
+const showPicture = element => show(element, { isPicture: true });
+const images = createImageFlow({ api, show: showPicture, withTimeout, isTrial, counter: $('queue-count') });
 
 let camera = null;             // running live preview
 let job = new AbortController(); // everything that belongs to the current screen; aborted when another screen appears
@@ -366,7 +370,7 @@ function askForPhoto(book, note = book.note) {
     follow(book, { step: 'form', draft: withNumber(book.draft, number) });
   };
   const screen = photoScreen({
-    side: book.side, note, saved: book.saved, live: hasCamera(), onSpine: () => photographSaved(book),
+    side: book.side, note, saved: book.saved, live: hasCamera(), onSpine: () => photographSaved(book), onRow: book.side === 'back' ? () => photographRow(book) : undefined,
     onFile: file => {
       setPhoto(book, file);
       follow(book, { step: book.side === 'back' ? 'code' : 'shrink', file });
@@ -391,6 +395,20 @@ function setPhoto(book, blob) {
   if (book.photoUrl) URL.revokeObjectURL(book.photoUrl);
   book.photoUrl = blob && URL.createObjectURL(blob);
   book.unread = null;
+}
+
+/** Spines of a whole row, cut from one photo. Loaded only now, so a mix of old and new files in the cache cannot stop the whole scanner. */
+let rows = null;
+async function photographRow(book) {
+  const { signal } = job;
+  try {
+    const { createRowFlow } = await import("./js/rowflow.js");
+    rows ??= createRowFlow({ images, show: showPicture, withTimeout, isTrial, loadSeries, searchSeries });
+    if (!signal.aborted) rows.open(startBook);
+  } catch (error) {
+    console.error(error);
+    if (!signal.aborted) askForPhoto(book, 'Nie udało się wczytać zdjęcia rzędu. Odśwież stronę i spróbuj ponownie.');
+  }
 }
 
 async function startLive(book) {

@@ -101,7 +101,7 @@ export function readStored(raw, batch) {
 }
 
 // ---- WHAT IS WRITTEN TO THE VOLUME ----
-const FIELDS = { spine: { url: 'spineUrl', ratio: 'spineRatio' }, cover: { url: 'coverUrl' } };
+const FIELDS = { spine: { url: 'spineUrl', ratio: 'spineRatio', from: 'spineRatioFrom' }, cover: { url: 'coverUrl' } };
 
 /** Address of the stored picture, '' = none. */
 export const storedImage = (volume, kind) => (typeof volume[FIELDS[kind].url] === 'string' ? volume[FIELDS[kind].url] : '');
@@ -117,7 +117,8 @@ export function planImage(volume, entry, url) {
   if (current === url) return { update: null, result: { url } }; // an earlier attempt got through without an answer
   if (current !== entry.previousUrl) return { update: null, result: { conflict: current } };
   const hasRatio = fields.ratio && (entry.ratio || fields.ratio in volume);
-  return { update: { [fields.url]: url, ...(hasRatio && { [fields.ratio]: entry.ratio || null }) }, result: { url } };
+  const from = entry.ratio ? (entry.rowId ? 'row' : 'single') : null; // how it was measured: the two kinds of photos have different errors
+  return { update: { [fields.url]: url, ...(hasRatio && { [fields.ratio]: entry.ratio || null, [fields.from]: from }) }, result: { url } };
 }
 
 /** Names of the fields to delete together with the picture. Throws the code 'changed' when it is not the one the owner saw. */

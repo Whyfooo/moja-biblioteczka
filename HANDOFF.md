@@ -22,14 +22,14 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c: logika i ekrany gotowe, niepodpięte, czeka na ocenę podglądów**, opis w „Etap 5c” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c (v1.17) gotowy lokalnie, czeka na push i testy właściciela**, opis w „Etap 5c” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (251 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (254 testy `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -439,28 +439,36 @@ Pierwsze wejście pobiera 325 obrazów przy rozmiarze telefonu i 482 na komputer
 
 **Narzędzia (lokalne):** z `PICS=1 OLD=tmp/obrazy/index-v115.html` (v1.15 pod `?old=1`): `shots5b.mjs` (podglądy i sprawdzenia), `tall5b.mjs` (wysokie tomy), `s10.mjs` (przeciąganie), `perf5b.mjs` (uruchamiać bez niczego w tle), `cold5b.mjs`. Diagnostyka: `s9.mjs`.
 
-### Etap 5c: zdjęcie rzędu tomów (w toku, 19.12.2026)
+### Etap 5c: zdjęcie rzędu tomów (v1.17, 19.12.2026)
 
-**STOP: ocena podglądów** `tmp/obrazy/5c-*.png`. Logika i ekrany są gotowe, ale skaner jeszcze ich nie używa, a wersja to nadal v1.16.
+**STOP: push i testy właściciela** (lista w `docs/ETAP-5.md`, „Testy 5c”). Workera nie trzeba wdrażać. Po pushu odczekać 15 minut. Nowych zależności nie ma.
 
-Gotowe:
-- `js/row.js` (czyste, testy w `test/row.test.mjs`): wybór tomów, linie, cięcie, raport pomiarów.
-- `js/rowview.js`: wybór serii, ułożenie rzędu, linie podziału, wycięte grzbiety. Ekran rogów jest ten sam co w 5a.
-- Kolejka: `rowId` łączy tomy z jednego zdjęcia, a `nextBatch` nigdy nie dzieli rzędu, więc rząd to jeden commit. `ratio: null` znaczy „bez pomiaru”: `spineRatio` nie powstaje, a stare znika razem ze starym obrazem.
+**Dane (nadal v2, bez migracji):** nowe opcjonalne pole tomu `spineRatioFrom`: `single` (zdjęcie jednego grzbietu) albo `row` (wycięty z rzędu). **Brak pola przy `spineRatio` znaczy `single`**, więc tomów z 5a nie trzeba zmieniać w bazie. Pole powstaje i znika razem ze `spineRatio`.
+Leży obok, a nie w `sources`, bo zapis z panelu podmienia całą mapę `sources` i stara karta mogłaby je skasować.
 
-Do zrobienia po ocenie: podpięcie (odczyt tomów, przebieg, link „Zdjęcie rzędu grzbietów”, tryb próbny), v1.17, dokumenty. Nowe moduły ładować dynamicznie (`import()`), żeby stary plik z cache Pages nie zatrzymał całego skanera.
+Decyzje właściciela (19.12.2026): przycisk „Pasuje”, stała lupa z górą i dołem, serie w kolejności z regałów, wariant „Prosto z regału”. `spineRatio` nadal tylko z linii przesuniętych ręcznie; czy „Pasuje” też może go dawać, rozstrzygnie pomiar.
+
+- `js/row.js` (czyste), `js/rowview.js` (ekrany), `js/rowflow.js` (przebieg), `js/rowdata.js` (odczyt wszystkich tomów do listy serii).
+- Kolejka: `rowId` łączy tomy z jednego zdjęcia, a `nextBatch` nigdy nie dzieli rzędu, więc rząd to jeden commit. `ratio: null` znaczy „bez pomiaru”.
+- **Prosto z regału:** osobna instrukcja. Skaner pyta, czy boki rzędu są stykiem z sąsiednim tomem tej serii (domyślnie tak), i ostrzega o tomach stojących pomiędzy wybranymi. Lewy bok jest dodany ponad polecenie, bo przy tomach 13–24 stykiem jest też lewa krawędź.
+- Wariant jest tylko w raporcie, nie w bazie.
 
 Decyzje techniczne:
 - **Linia ma jedno położenie na całej wysokości** (wzdłuż prawdziwego rzędu, z perspektywą). Krzywo stojącego tomu nie da się ująć, stąd instrukcja o dociśnięciu.
 - **Jedna linia naraz.** Przy 12 tomach linie dzieli na telefonie ok. 24 px, za mało na osobne uchwyty. Palec w pobliżu bieżącej linii przesuwa ją, stuknięcie dalej wybiera najbliższą.
 - **Zatwierdza przycisk „Pasuje”**, a nie stuknięcie w linię, bo przy 24 px łatwo trafić w sąsiednią. Ruch krótszy niż 4 px się nie liczy.
 - **Lupa jest widoczna cały czas** i pokazuje oba końce linii, bo „Pasuje” ocenia się bez przeciągania.
+- **Moduły rzędu ładują się dopiero po stuknięciu w link** (`import()`), żeby stary plik z cache Pages nie zatrzymał całego skanera.
 - **Serie w kolejności z regałów**, żeby iść półka po półce.
 - **„Inna wysokość” tylko przy dwóch pomiarach linijką** różnych o ponad 2 mm. Wysokość z BN jest zaokrąglona, więc o niczym nie decyduje.
 
-**Raport w trybie próbnym** (`rowReport`): dla każdego tomu `spineRatio`, grubość ze zdjęcia, z linijki i różnica, osobno średnia tomów środkowych i skrajnych, cały rząd oraz wysokość ze środkowych. „Kopiuj wyniki” daje tekst do wklejenia. Milimetry wymagają wysokości z linijki przy serii albo przy dowolnym jej tomie.
+**Raport w trybie próbnym** (`rowReport`): dla każdego tomu `spineRatio`, grubość ze zdjęcia, z linijki i różnica, średnie osobno dla środkowych, skrajnych i skrajnych przy styku, cały rząd, wysokość ze środkowych i wariant zdjęcia. Tomy obok linii z „Pasuje” są osobno.
+**„Poprawka po „Pasuje””** mówi, o ile przesunięto linie wcześniej zatwierdzone. Tylko ona mierzy dokładność zatwierdzania: linia z „Pasuje” stoi tam, gdzie wskazała grubość z bazy, więc sama różnica jest mała także przy złej linii. „Kopiuj wyniki” daje tekst do wklejenia. Milimetry wymagają wysokości z linijki przy serii albo przy dowolnym jej tomie.
 
-**Narzędzia (lokalne):** `node tmp/atrapa/shots5c.mjs` (podglądy i sprawdzenia na zmyślonym rzędzie).
+**Sprawdzone:** testy Node; w Firefoksie na atrapie `s11.mjs` (prawdziwy kod Workera, udawany GitHub): od listy serii do zapisu, odrzucony grzbiet, powrót do linii i rogów, jeden commit, źródło pomiaru w bazie, oba warianty, raport, tryb próbny bez zapisów, brak sieci; regresja `s1`–`s9.mjs`.
+**Niesprawdzone:** prawdziwe zdjęcie rzędu, wygoda na telefonie, prawdziwy błąd pomiaru, czas procesora Workera przy 12 plikach.
+
+**Narzędzia (lokalne):** `node tmp/atrapa/s11.mjs` (cała ścieżka), `shots5c.mjs` (podglądy).
 
 ## Propozycje
 
@@ -602,4 +610,5 @@ Decyzje techniczne:
 | `3d8345f` | 19.12.2026 | 5b: regał podpięty, v1.16, dokumenty |
 | `13b4b0c` | 19.12.2026 | Wyniki testów 5b, 5b zamknięty |
 | `6313399` | 19.12.2026 | 5c: rząd tomów, linie podziału, raport pomiarów (`js/row.js`), niepodpięte |
-| (ten commit) | 19.12.2026 | 5c: ekrany rzędu (`js/rowview.js`), niepodpięte |
+| `5abf701` | 19.12.2026 | 5c: ekrany rzędu (`js/rowview.js`), niepodpięte |
+| (ten commit) | 19.12.2026 | 5c: źródło pomiaru, wariant z regału, podpięcie, v1.17, dokumenty |

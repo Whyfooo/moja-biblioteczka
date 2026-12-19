@@ -93,6 +93,12 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
     window.scrollTo(0, top);
   }
 
+  /** One entry or all spines of a row, see js/queueflow.js. Throws when the browser cannot keep them. */
+  async function enqueue(entries) {
+    await sender.add(entries);
+    if (!isTrial && !persistent) askToPersist().then(isAgreed => { persistent = isAgreed; render(); }); // the browser may ask, so do not wait
+  }
+
   // ---- SPINE ----
   /**
    * Photo of the spine of a stored volume. `onBack()`: the owner changed their mind, `onQueued(label)`: the photo is in the queue.
@@ -142,7 +148,7 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
         }
         const fields = await withTimeout((isTrial ? previewRemoval : removeImage)(volumeId, KIND, inDatabase));
         if (!isTrial) await sender.forget(volumeId, KIND).catch(console.error); // only the counter of photos being published
-        takeSpine(request, { text: isTrial ? `Tryb próbny: z tomu zniknęłyby pola ${fields.join(' i ')}. Nic nie zmieniono.` : 'Zdjęcie usunięte.' });
+        takeSpine(request, { text: isTrial ? `Tryb próbny: z tomu zniknęłyby pola ${fields.join(', ')}. Nic nie zmieniono.` : 'Zdjęcie usunięte.' });
       } catch (error) {
         console.error(error);
         screen.setBusy(false);
@@ -184,7 +190,7 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
       const after = URL.createObjectURL(blob);
       const screen = compareScreen({
         series, volume, before: current, after, ratio: plan.ratio, bytes: blob.size, onFix, onQueue: queueIt,
-        planned: isTrial ? { tom: label, id: volumeId, spineUrl: '(nada serwer)', spineRatio: plan.ratio, obraz: `${plan.width} × ${plan.height} px` } : null,
+        planned: isTrial ? { tom: label, id: volumeId, spineUrl: '(nada serwer)', spineRatio: plan.ratio, spineRatioFrom: 'single', obraz: `${plan.width} × ${plan.height} px` } : null,
       });
       const shown = show(screen.element);
       shown.addEventListener('abort', () => URL.revokeObjectURL(after), { once: true });
@@ -192,14 +198,13 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
       async function queueIt() {
         screen.setBusy(true);
         try {
-          await sender.add({ id: crypto.randomUUID(), kind: KIND, volumeId, label, blob, ratio: plan.ratio, previousUrl: inDatabase, addedAt: Date.now() });
+          await enqueue({ id: crypto.randomUUID(), kind: KIND, volumeId, label, blob, ratio: plan.ratio, previousUrl: inDatabase, addedAt: Date.now() });
         } catch (error) {
           console.error(error);
           screen.setBusy(false);
           screen.setMessage('Nie udało się zapisać zdjęcia w pamięci przeglądarki. Zwolnij miejsce i spróbuj ponownie.', true);
           return;
         }
-        if (!isTrial && !persistent) askToPersist().then(isAgreed => { persistent = isAgreed; render(); }); // the browser may ask, so do not wait
         if (!shown.aborted) onQueued({ series, volume, label });
       }
     }
@@ -218,6 +223,12 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
   return {
     takeSpine,
     panel,
+    enqueue,
+    /** IDs of volumes whose photo is on this device, but not in the database yet. */
+    async waitingVolumes() {
+      await sender.refresh();
+      return new Set(view.entries.filter(e => e.kind === KIND && (e.state === 'queued' || e.state === 'conflict')).map(e => e.volumeId));
+    },
     /** The last screen when the owner came from another page. `back`: { href, text }. */
     showQueued({ series, volume }, back) {
       const again = () => show(queuedScreen({ series, volume, back, queue: panel(again) }));
