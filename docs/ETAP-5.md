@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** kod 5a gotowy (v1.15). Teraz Twoje kroki ręczne (niżej, „Co robisz ręcznie”), deploy Workera, push i testy.
+**Status (19.12.2026):** 5a (v1.15) wdrożony, testy w trybie próbnym na telefonie przeszły. Wyniki pomiarów są w 5d, przy „Bramce”.
 
 ## Kontekst
 
@@ -188,6 +188,9 @@ Gdy token wycieknie: usuń go na GitHubie i powtórz kroki 5–7.
 
 **Wydajność:** pomiar na atrapie z 616 obrazami, bez innych procesów w tle. Po wygaśnięciu cache Pages przeglądarka pyta o każdy widoczny obraz od nowa. Jeśli będzie to widać, zaproponuję rozwiązanie.
 
+**Drobne poprawki do zrobienia w 5b:**
+- „Diagnostyka podglądu” ze skanowania kodów jest widoczna pod ekranami zdjęcia grzbietu. Powinna się tam chować.
+
 ## 5c: zdjęcie rzędu
 
 ```
@@ -248,6 +251,17 @@ Zakresy dotyczą błędu ustawienia rogów 0,15–0,45 mm. Pomyłki o 1 mm zdję
 **Grubość nowych tomów** = wysokość serii / `spineRatio`, do 0,1 mm, tylko gdy pole jest puste, a wysokość ma źródło `manual` lub `photo`. Spodziewany błąd to ok. 0,3–0,5 mm.
 
 **Bramka:** najpierw 3 serie zmierzone linijką. Zaokrąglone grzbiety i szpary w rzędzie mogą dać stały błąd, którego symulacja nie pokazuje. Przy różnicy ponad 3 mm nie włączam propozycji ani kontroli i wracam do Ciebie.
+
+**Pomiary z testów 5a (19.12.2026)**, linijka a zdjęcia pojedynczych grzbietów:
+
+| Tom | Linijka | Prawdziwa proporcja | `spineRatio` ze zdjęć | Grubość ze zdjęć (wysokość / `spineRatio`) |
+|---|---|---|---|---|
+| Maid Skater 1 | 181 × 11 mm | 16,45 | 15,81; 15,75 | 11,4; 11,5 mm |
+| Puste Granice (Kara no Kyoukai) 3 | 180 × ok. 21 mm (w bazie 20 mm, do poprawy ręcznie) | ok. 8,57 | 8,40; 8,03; 8,12 | 21,4; 22,4; 22,2 mm |
+
+- **Błąd systematyczny:** także przy prawdziwej grubości zdjęcia dają grzbiet za szeroki o ok. 0,4–1 mm (w jednym zdjęciu 1,4 mm), czyli wysokość zaniżoną o 2–6%. Prawdopodobnie rogi lądują minimalnie na zewnątrz krawędzi.
+- **Bramka musi ten błąd zmierzyć.** Do rozważenia: poprawka systematyczna albo instrukcja ustawiania rogów „na krawędzi, raczej do środka”.
+- **Grubości w bazie są w pełnych milimetrach i bywają błędne o 1 mm.** Kontrola z progiem 1,5 mm słusznie oznaczyłaby Kara no Kyoukai 3: wobec 20 mm z bazy różnice to 1,4, 2,4 i 2,2 mm, więc próg przekraczają dwa z trzech zdjęć.
 
 ## 5e: okładki
 
