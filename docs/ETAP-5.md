@@ -101,14 +101,14 @@ Nawet trwałą pamięć kasuje ręczne wyczyszczenie danych strony.
 
 **Workflow w repo obrazów:** push na `main` kopiuje do pustego katalogu publikacji **wyłącznie zwykłe pliki `spines/*.webp` i `covers/*.webp`** i publikuje tylko ten katalog. README, HTML, podfoldery, dowiązania i wszystko inne zostaje poza Pages. Dopóki nie ma żadnego obrazu, przebieg kończy się bez publikacji.
 
-Workflow ma `concurrency` i `cancel-in-progress: true`. Nowa paczka przerywa starszą publikację, a ostatnia zawiera wszystko. Przy ciągłym wysyłaniu pliki mogą więc pojawić się dopiero po ostatniej paczce. Gotową treść dostaniesz w `docs/obrazy-pages.yml`. Token nie ma uprawnienia „Workflows”, więc nie może zmienić tego pliku; potwierdzi to test w 5a.
+Workflow ma `concurrency` i `cancel-in-progress: false`. Trwająca publikacja kończy się normalnie, a nowsza paczka zastępuje oczekujący przebieg. Każda publikacja zawiera wszystko, więc pominięty przebieg niczego nie gubi. Gotową treść dostaniesz w `docs/obrazy-pages.yml`. Token nie ma uprawnienia „Workflows”, więc nie może zmienić tego pliku; potwierdzi to test w 5a.
 
 ## Worker: `POST /images`
 
 Jedna paczka: `multipart/form-data`, do 20 plików WebP nazwanych `spine.<ID>` lub `cover.<ID>`, razem do 2 MB. Odpowiedź: adres każdego pliku i czy powstał commit. Dopisek `?dry=1` wyłącza zapis.
 
 **Jeden commit przez Git Data API warto zrobić od razu w 5a:**
-- **Publikacja:** przy Actions limit 10 na godzinę znika, ale 12 osobnych commitów to i tak 12 przerywanych uruchomień.
+- **Publikacja:** przy Actions limit 10 na godzinę znika, ale 12 osobnych commitów to i tak do 12 uruchomień, z których część zastąpią nowsze.
 - **Wszystko albo nic:** paczka jest cała w repo albo wcale, co upraszcza kolejkę.
 - **Zapytania:** 12 plików to ok. 17 zapytań z 50 dozwolonych w darmowym planie. Pliki wysyłam po kolei.
 - **Procesor:** grzbiety z rzędu to ok. 150 KB, a `/scan` koduje dziś do 2 MB. Spodziewam się zapasu w limicie 10 ms, ale potwierdzi to test na produkcji. W razie błędu zmniejszam paczkę.

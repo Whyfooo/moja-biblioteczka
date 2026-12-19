@@ -10,10 +10,10 @@ on:
 permissions:
   contents: read
 
-# Nowy commit przerywa starszą publikację. Każda publikacja zawiera wszystkie obrazy.
+# Trwająca publikacja kończy się normalnie, a nowsza paczka zastępuje oczekujący przebieg. Każda publikacja zawiera wszystkie obrazy.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   zbierz:
