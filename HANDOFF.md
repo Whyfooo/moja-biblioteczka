@@ -1,6 +1,6 @@
 # HANDOFF: Moja Biblioteczka
 
-Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
+Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
 
 ## Stan
 
@@ -22,7 +22,7 @@ Stan na 18.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap „Obrazy”: okładki i zdjęcia grzbietów, zapis przez commit Workera | przyszły, opis w „Propozycje” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **w toku 5a** |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026, czeka na push właściciela.** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
@@ -354,6 +354,16 @@ Opis, decyzje właściciela, liczby i lista testów: `docs/ETAP-4C.md`. Format d
 - **Sprawdzone:** testy Node; w Firefoksie na atrapie `s1`–`s7.mjs` (`s7`: 37 serii, zapis i następny tom, błąd i zawieszenie odczytu) i na telefonie właściciela w trybie próbnym: Zew Nocy 20 pierwszy na liście,
   kolejność grup przy „Pałąc z tobą na tyłach sklepu”, uzupełnianie tomów bez zmian.
 - **Do ponownego skanu później:** Zew Nocy 20 i Chainsaw Man 23 są bez stron, bo BN ich jeszcze nie zna (18.12.2026). Gdy BN je doda, skan uzupełni puste pola.
+
+## Etap 5: obrazy (od 19.12.2026)
+
+Plan, decyzje, kroki ręczne i listy testów: `docs/ETAP-5.md`. Obrazy są w osobnym repo `biblioteczka-obrazy/obrazy` (inna organizacja, więc inny origin niż strona).
+
+**Rutyna kopii przed każdą sesją zdjęć** (warto też po niej, gdy kolejka w skanerze jest pusta):
+1. `npm run backup` w repo strony: adresy obrazów i pomiary.
+2. `git pull --ff-only` w lokalnym klonie repo obrazów (poza folderem strony): same pliki.
+
+Kopia Firestore nie zawiera obrazów, a klon nie wie, do których tomów należą, więc potrzebne są obie.
 
 ## Propozycje
 

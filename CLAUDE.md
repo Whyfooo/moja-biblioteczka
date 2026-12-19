@@ -41,7 +41,9 @@
   6. **Język:** nowy kod (nazwy i komentarze) po angielsku, teksty interfejsu i dokumenty po polsku. Istniejącego
      kodu nie przepisuj tylko z powodu języka. Komunikaty w `scripts/backup.mjs` mogą zostać po polsku.
   7. **Sieć:** dozwolone są Firebase, Worker właściciela (Cloudflare), Mistral przez Workera i źródła metadanych
-     po ISBN (Biblioteka Narodowa, Google Books, Open Library). Wszystko inne tylko za zgodą.
+     po ISBN (Biblioteka Narodowa, Google Books, Open Library). Od etapu 5 (19.12.2026) także obrazy: `api.github.com` (tylko Worker),
+     `biblioteczka-obrazy.github.io` oraz `raw.githubusercontent.com` (tylko zaraz po zapisie obrazu, nie jako stałe źródło).
+     Wszystko inne tylko za zgodą.
   8. **Grafika:** „tylko oryginalne” dotyczy nowej grafiki, którą tworzysz (UI, ikony). `covers/` to okładki
      własnych egzemplarzy właściciela i zostają.
 
