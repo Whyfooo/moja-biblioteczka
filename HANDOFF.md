@@ -22,14 +22,14 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **w toku 5a**: Worker, logika i ekrany gotowe, ekrany czekają na ocenę właściciela; nic jeszcze nie jest podpięte w `scan.html` |
-| Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026, czeka na push właściciela.** Opis w „Etap 2, faza C” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **kod 5a gotowy (v1.15), czeka na kroki ręczne właściciela, deploy Workera, push i testy**. Opis w „Etap 5a” |
+| Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (192 testy `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (230 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -40,7 +40,7 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
   Odmawia, gdy baza zmieniła się od zatwierdzenia albo nie ma dzisiejszej kopii obecnego stanu. `--apply` użyte raz na produkcji 15.12.2026 (38 zmian), bez błędów.
 - Migracja do v2 (zostaje na stałe: po przywróceniu kopii sprzed 16.12.2026 trzeba ją uruchomić znowu): `node scripts/migrate-v2.mjs` (domyślnie dry-run), `--from-backup <plik>` (próba na kopii, bez Firestore), `--apply`.
   `--apply` użyte raz na produkcji 16.12.2026 (711 zmian). Wynik: „Etap 2” niżej.
-- Worker: w `worker/` `npm install`, `npm test` (69 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
+- Worker: w `worker/` `npm install`, `npm test` (77 testów `node:test`), `npm run typecheck`, `npm run dev`. Szczegóły i API w `worker/README.md`.
 - Format kopii: `{ projectId, createdAt, counts, collections: { series: [{id, data}], volumes: [...] } }`. Wartości spoza JSON (NaN, Timestamp, referencje) mają postać `{ "__type": ... }`.
 
 ## Worker na produkcji
@@ -365,6 +365,34 @@ Plan, decyzje, kroki ręczne i listy testów: `docs/ETAP-5.md`. Obrazy są w oso
 
 Kopia Firestore nie zawiera obrazów, a klon nie wie, do których tomów należą, więc potrzebne są obie.
 
+### Wymiana tokena GitHuba
+
+Potrzebna, gdy skaner mówi, że GitHub odrzucił token (wygasa najpóźniej po 366 dniach) albo że Worker go nie ma. Zdjęcia czekają w kolejce na telefonie: nie czyść danych przeglądarki.
+1. GitHub → Twój profil → Settings → Developer settings → Personal access tokens → **Fine-grained tokens**. Stary token usuń (przy wygasłym wystarczy **Regenerate token**, wtedy od razu krok 3).
+2. Generate new token: Resource owner **`biblioteczka-obrazy`**, Only select repositories → `obrazy`, Permissions → **Contents: Read and write**, nic więcej.
+3. W terminalu, w `worker/`: `npx wrangler secret put GITHUB_TOKEN`. Token wklej dopiero na pytanie programu, nigdy w poleceniu, czacie ani pliku. Osobny deploy nie jest potrzebny.
+4. W skanerze stuknij „Ponów”. Zapisz w kalendarzu datę wygaśnięcia nowego tokena.
+
+### Etap 5a: zdjęcie jednego grzbietu (v1.15, 19.12.2026)
+
+**Kod gotowy, niewypchnięty i niewdrożony.** Czeka na kroki ręczne właściciela z `docs/ETAP-5.md` (organizacja, repo, workflow, token, deploy Workera), potem push i testy na telefonie.
+Budowa: ARCHITECTURE, „Obrazy”. Dane nadal v2: nowe opcjonalne pola tomu `spineUrl` i `spineRatio`, bez migracji. Nowych zależności nie ma.
+
+**Kolejność:** najpierw deploy Workera, potem push. Przy odwrotnej skaner działa, tylko zdjęcia czekają w kolejce z komunikatem o brakującym deployu.
+
+Decyzje techniczne:
+- **Wejście po zapisie tomu** to link w komunikacie nad następnym zdjęciem, a nie osobny ekran, żeby skanowanie tom po tomie nie wymagało dodatkowego stuknięcia.
+- **Po powrocie do panelu wysyłka nie działa**, bo robi ją tylko otwarty skaner. Mówi o tym ekran „Zdjęcie w kolejce”. Zdjęcie poczeka do następnego otwarcia.
+- **Stan `rejected`** (ponad plan): jeden plik odrzucony przez Workera blokowałby całą kolejkę.
+- **Licznik „Zdjęcia: N” w nagłówku** (ponad zatwierdzone podglądy), bo przy podglądzie na żywo panel się nie mieści, a plan wymaga, żeby był zawsze widoczny.
+- **Publikacja** jest sprawdzana co 20 s od najstarszego zdjęcia. Każda publikacja zawiera wszystkie obrazy, więc gdy brakuje najstarszego, o resztę nie ma co pytać.
+- **„Usuń zdjęcie”** przy niewysłanym zdjęciu usuwa je tylko z kolejki, a obraz z bazy zostaje.
+
+**Sprawdzone:** testy Node strony i Workera; w Firefoksie na atrapie `s8.mjs` (prawdziwy kod Workera, udawany GitHub): wysyłka, podmiana, usunięcie, zerwana odpowiedź, odrzucony token, zamknięta strona, konflikty, tryb próbny, złe adresy, XSS, wejścia ze skanera, panelu i popupu; regresja `s1`–`s7.mjs`.
+**Niesprawdzone:** prawdziwy GitHub, token i Actions, limit procesora na Cloudflare, aparat, wygoda rogów i pamięć trwała na telefonie.
+
+**Narzędzia (lokalne):** `node tmp/atrapa/s8.mjs`, `shots5a.mjs` (podglądy do `tmp/obrazy/`).
+
 ## Propozycje
 
 - **Szacowanie grzbietu (po zebraniu stron w etapie 4b):** pary (zmierzona grubość, liczba stron) dają mm na stronę, osobno dla wydawcy.
@@ -490,4 +518,9 @@ Kopia Firestore nie zawiera obrazów, a klon nie wie, do których tomów należ�
 | `d5a8564` | 18.12.2026 | 2C: usunięte pozostałości, v1.14 |
 | `9934d8b` | 19.12.2026 | 5a: Worker `POST /images`, workflow repo obrazów |
 | `fb1ecf2` | 19.12.2026 | 5a: geometria grzbietu, adresy obrazów, zasady kolejki |
-| (ten commit) | 18.12.2026 | Dokumenty po fazie C |
+| `44e60f1` | 18.12.2026 | Dokumenty po fazie C |
+| `b985972` | 19.12.2026 | Plan etapu 5, rutyna kopii |
+| `7f55307` | 19.12.2026 | 5a: ekrany zdjęcia i kolejki, jeszcze niepodpięte |
+| `40454c3` | 19.12.2026 | 5a: wysyłka kolejki, zapis adresów, usuwanie zdjęcia |
+| `32c5cda` | 19.12.2026 | 5a: podpięcie w skanerze, panelu i popupie, poprawki ekranów |
+| (ten commit) | 19.12.2026 | 5a: v1.15, dokumenty |

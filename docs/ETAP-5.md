@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** plan zatwierdzony, w toku etap 5a.
+**Status (19.12.2026):** kod 5a gotowy (v1.15). Teraz Twoje kroki ręczne (niżej, „Co robisz ręcznie”), deploy Workera, push i testy.
 
 ## Kontekst
 
@@ -303,8 +303,23 @@ Za każdym razem: deploy (tylko 5a), push, 15 minut przerwy, potem `scan.html?pr
 
 **Dodatkowo w 5a, test zabezpieczeń** (na komputerze, gdy na Pages jest już pierwszy obraz):
 1. Na stronie GitHuba dodaj do repo obrazów `test.html` i `spines/test.html`. Po zielonym przebiegu Actions oba adresy na Pages mają dać **404**, a obraz ma nadal działać. Potem usuń oba pliki.
-2. Próba zmiany `.github/workflows/pages.yml` tokenem Workera ma się skończyć **odmową**. Polecenie do terminala dostaniesz przy 5a; pyta o token bez pokazywania go i bez zapisu w historii. Gdyby zmiana przeszła, cofnij ją, usuń token i wracamy do planu.
+2. Próba zmiany `.github/workflows/pages.yml` tokenem Workera ma się skończyć **odmową**. Polecenie jest pod listą; pyta o token bez pokazywania go i bez zapisu w historii. Gdyby zmiana przeszła, cofnij ją, usuń token i wracamy do planu.
 3. W skanerze widać stan pamięci kolejki: trwała albo może zostać wyczyszczona.
+
+Polecenie do punktu 2 (PowerShell, wkleić całość, token podać dopiero na pytanie). Oczekiwany wynik: „Odmowa: HTTP 403” (GitHub może też dać 404).
+
+```powershell
+& {
+  $s = Read-Host 'Token Workera' -AsSecureString
+  $h = @{ Authorization = 'Bearer ' + [Net.NetworkCredential]::new('', $s).Password; Accept = 'application/vnd.github+json' }
+  $u = 'https://api.github.com/repos/biblioteczka-obrazy/obrazy/contents/.github/workflows/pages.yml'
+  try { $f = Invoke-RestMethod $u -Headers $h } catch { "Nie odczytano pliku, test nieważny: $($_.Exception.Message)"; return }
+  $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($f.content)) + "`n# test`n"
+  $b = @{ message = 'test'; sha = $f.sha; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text)) } | ConvertTo-Json
+  try { Invoke-RestMethod $u -Method Put -Headers $h -Body $b -ContentType 'application/json' | Out-Null; 'ZLE: token zmienil workflow. Cofnij commit i usun token.' }
+  catch { "Odmowa: HTTP $([int]$_.Exception.Response.StatusCode)" }
+}
+```
 
 Po zapisie `restore-diff.mjs --backup <kopia>` w trybie dry-run. Różnić się mogą tylko nowe pola (`spineUrl`, `spineRatio`, `titleEn`), w 5d także `heightMm` i `spineMm` ze źródłami, w 5e `coverUrl`.
 

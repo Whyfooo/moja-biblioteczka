@@ -1,6 +1,6 @@
 # Architektura: Moja Biblioteczka
 
-Stan na 18.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
+Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
 
 ## Struktura plików
 
@@ -36,8 +36,16 @@ Stan na 18.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/barcode.js` | Kody kreskowe z podglądu: `BarcodeDetector` i filtr odczytów. Po 5 błędach z rzędu zgłasza `onBroken` i próbuje dalej, co sekundę. |
 | `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
+| `js/homography.js`, `js/spine.js` | Czyste: geometria prostokąta na zdjęciu (proporcje, przechył); rogi startowe i sprawdzenie grzbietu (`planSpine`). |
+| `js/warp.js` | Canvas: otwarcie zdjęcia w pełnym rozmiarze, obrót, prostowanie, zapis WebP. |
+| `js/imageurl.js` | Czyste: jedyne miejsce, które uznaje adres z repo obrazów (`safeSpineUrl`, `ownImageUrl`) i tworzy adres zapasowy. |
+| `js/queueflow.js` | Czyste: reguły kolejki zdjęć, decyzja o zapisie do tomu (`planImage`), teksty błędów wysyłki. |
+| `js/imagequeue.js` | Kolejka w IndexedDB i jej wersja w pamięci dla trybu próbnego. |
+| `js/imagesender.js` | Kiedy i jak wysłać paczkę, co po błędzie, czy obraz jest już na Pages. Sieć i zegar są wstrzykiwane, więc działa w Node. |
+| `js/imagesave.js` | Firestore obrazów: odczyt tomu, transakcja paczki, usunięcie zdjęcia i wersje próbne. |
+| `js/imageview.js`, `js/imageflow.js` | Ekrany zdjęć i kolejki; przebieg od zdjęcia do kolejki, panel kolejki. |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, obrazy (`homography`, `spine`, `imageurl`, `queueflow`, `imagesender`), skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -47,7 +55,7 @@ Stan na 18.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `firestore.rules`, `firestore.indexes.json` | Odzwierciedlenie stanu konsoli Firebase. Nie są deployowane z repo (nie ma `firebase.json`). |
 | `package.json`, `package-lock.json` | Zależności tylko dla `scripts/` i skrypt `npm test`. Strona z nich nie korzysta. |
 | `backups/`, `tmp/`, `AUDIT.md` | Lokalne, w `.gitignore`. |
-| `worker/` | Cloudflare Worker: `POST /scan` (zdjęcie okładki → Mistral → tytuł, tom, wydawca, lista ISBN-ów) i `POST /lookup` (ISBN-y → Biblioteka Narodowa → dane i wybrany ISBN) oraz `POST /series` (ISBN serii → rekordy jej tomów, w porcjach). Osobny `package.json`. Używa go `scan.html`. Opis API w `worker/README.md`. |
+| `worker/` | Cloudflare Worker: `POST /scan` (zdjęcie okładki → Mistral → tytuł, tom, wydawca, lista ISBN-ów) i `POST /lookup` (ISBN-y → Biblioteka Narodowa → dane i wybrany ISBN) , `POST /series` (ISBN serii → rekordy jej tomów, w porcjach) oraz `POST /images` (paczka obrazów → jeden commit w repo obrazów). Osobny `package.json`. Używa go `scan.html`. Opis API w `worker/README.md`. |
 
 Każda strona HTML zawiera własny CSS, HTML i JS (`<script type="module">`). Wspólny kod
 jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym pliku.
@@ -80,6 +88,8 @@ Moduły w `worker/src/`:
 | `lookup.ts` | Walidacja treści `/lookup` i złożenie całości: zapytania do BN, potem wybór. |
 | `bn.ts` | Zapytania do BN i odczyt rekordów MARC, czyszczenie tekstów. |
 | `series.ts` | `/series`: walidacja treści i jedna porcja rekordów. |
+| `store.ts` | `/images`: sprawdzenie plików (WebP bez metadanych, rozmiary) i nazwy ze skrótem treści. |
+| `github.ts` | Git Data API: cała paczka jako jeden commit, bez wymuszania. Rozróżnia odrzucony token i limit. |
 | `choose.ts` | Czysta logika: czym jest ISBN (`classify`) i który wybrać (`chooseIsbn`). |
 | `upstream.ts` | `UpstreamError`: błąd usługi zewnętrznej, w komunikacie tylko nazwa usługi i rodzaj błędu. |
 
@@ -145,6 +155,32 @@ Niezmienniki skanera:
 
 Jak dodać krok: funkcja w `STEPS` (zwraca `{ step, ... }`), napis w `STEP_TEXT`, ewentualny ekran w `SCREENS` i `js/scanview.js`.
 
+## Obrazy (grzbiety)
+
+Plan i decyzje: `docs/ETAP-5.md`. Pliki są w repo `biblioteczka-obrazy/obrazy`, pod innym originem niż strona. Regał jeszcze ich nie rysuje (etap 5b).
+
+Droga zdjęcia: `takeSpine` (`js/imageflow.js`) → rogi → prostowanie → „było / będzie” → kolejka (IndexedDB) → `createSender` → `POST /images` (jeden commit)
+→ `storeImages` (jedna transakcja na paczkę) → sprawdzanie, czy plik jest na Pages → wpis znika z kolejki.
+
+| Stan wpisu | Znaczenie |
+|---|---|
+| `queued` | tylko na tym urządzeniu |
+| `sent` | commit zrobiony i adres w bazie, Pages jeszcze publikuje |
+| `conflict` | tom ma w bazie inne zdjęcie, niż właściciel widział jako „było”. Czeka na decyzję |
+| `rejected` | Worker nigdy nie przyjmie tego pliku. Odłożony, żeby nie blokował reszty |
+
+- **Wejścia:** link po zapisie tomu i na „Masz już ten tom” w skanerze, przycisk „Grzbiet” w panelu i link w popupie (po zalogowaniu). Dwa ostatnie otwierają `scan.html?tom=<ID>`, z popupu także `&skad=regal`.
+- **Wysyłka** trwa w tle każdego ekranu skanera: po 12 zdjęciach, po minucie ciszy, po „Wyślij” i zaraz po otwarciu. Panel kolejki wstawia `images.panel(back)`, a na pozostałych ekranach licznik jest w nagłówku.
+- **Po błędzie:** `soft` rusza znowu po powrocie sieci albo nowym zdjęciu, `hard` (token, sesja, konfiguracja) dopiero po „Ponów” lub ponownym otwarciu, limit GitHuba sam po wskazanym czasie.
+
+Niezmienniki obrazów:
+- Transakcja zmienia obraz tylko wtedy, gdy w bazie jest nadal ten, który właściciel widział jako „było” (`planImage`). Ten sam adres w bazie znaczy, że poprzednia próba doszła.
+- Najpierw commit, potem baza. Odwrotnie w bazie byłby adres pliku, którego nie ma.
+- `spineUrl` trafia na stronę tylko przez `safeSpineUrl`. Adres zapasowy (`raw.githubusercontent.com`) nigdy nie trafia do bazy.
+- Wpis w kolejce ma własne `id`. Nowsze zdjęcie tego samego tomu to inny wpis, także gdy starsze jest właśnie wysyłane.
+- Usuwanie z kolejki czeka na koniec wysyłki (`inTurn`), a dwie karty nie wysyłają naraz (Web Locks).
+- Tryb próbny: kolejka w pamięci, `?dry=1` i tylko odczyty.
+
 ## Bezpieczne renderowanie
 
 Każda wartość z bazy, formularza lub zewnętrznego API jest niezaufana. Zabezpieczenie zależy od miejsca:
@@ -154,6 +190,7 @@ Każda wartość z bazy, formularza lub zewnętrznego API jest niezaufana. Zabez
 | Tekst | `textContent`, a w szablonie HTML `escapeHtml` |
 | Atrybut w cudzysłowie | `escapeAttr` |
 | `src`, `href`, `url()` w CSS | `safeCoverUrl` (tylko `https:` i hosty z `COVER_HOSTS`), w szablonie dodatkowo `escapeAttr` |
+| Obraz grzbietu w `src` | `safeSpineUrl` z `js/imageurl.js` (tylko pliki nazwane przez Workera) |
 | Kolor w `style` | `safeColor` (tylko `#rrggbb`) |
 | Szerokość w `style` | `spineWidth` (zawsze liczba) |
 | Atrybut `on*` | nigdy; `data-action` i `data-id`, a obsługa w `rowActions` w `admin.html` |
@@ -204,6 +241,8 @@ W v1 grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowy
 | `read` | bool | |
 | `coverUrl` | string | pełny URL `https://whyfooo.github.io/moja-biblioteczka/covers/...` albo pusty |
 | `note` | string | tylko po edycji tomu, pola może nie być |
+| `spineUrl` | string | opcjonalne: pełny adres zdjęcia grzbietu w repo obrazów. Brak pola = kolorowy grzbiet |
+| `spineRatio` | number | opcjonalne: zmierzona wysokość / szerokość grzbietu. Zapisywane i usuwane razem ze `spineUrl` |
 
 `sources` mówi, skąd są `spineMm`, `heightMm`, `widthMm` i `pages`: `manual` (pomiar), `bn` (wysokość w pełnych cm,
 prawdopodobnie w górę), `openlibrary`, `estimate` (szacunek). Wartość `null` nie ma wpisu. Zapis ręczny przechodzi przez `withManualSources`.
@@ -227,7 +266,7 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - Dokumentów w innym formacie nie wolno po cichu pomijać tam, gdzie wynik decyduje o zapisie. Do rysowania `splitByVersion`, przed zapisem `requireCurrent`.
 - Seria z tomami nie może zostać usunięta. Panel sprawdza to świeżym odczytem przez `js/serverdata.js`, nie listą w pamięci.
 - Konfiguracja Firebase jest tylko w `js/config.js`. Ten plik i `js/common.js` nie mogą niczego importować.
-- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js` i `js/volumeindex.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
+- Wersja SDK w `js/firebase.js`, `js/auth.js`, `js/serverdata.js`, `js/scansave.js`, `js/completesave.js`, `js/imagesave.js` i `js/volumeindex.js` musi być ta sama, inaczej załadują się dwie różne kopie Firebase (pilnuje tego test).
 - Importy w HTML są względne (`./js/...`). Ścieżka od `/` nie zadziała pod `/moja-biblioteczka/` na Pages.
 
 ## Pułapki
