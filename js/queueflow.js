@@ -2,7 +2,8 @@
 import { ownImageUrl } from './imageurl.js';
 
 //
-// An entry: { id, kind, volumeId, label, blob, ratio, previousUrl, state, addedAt, url, sentAt, currentUrl }.
+// An entry: { id, kind, volumeId, label, blob, ratio, previousUrl, state, addedAt, url, sentAt, currentUrl, rowId }.
+// `ratio` is null when the photo measured nothing. `rowId` is the same for volumes cut from one photo of a row; they always go together.
 // `id` belongs to one photo, so a newer photo of the same volume is never mistaken for the older one that is just being sent.
 // `previousUrl` is the picture the owner saw as "było" ('' = none). States:
 //   'queued'   only on this device
@@ -30,14 +31,18 @@ export function addEntry(entries, entry) {
   return [...entries.filter(e => e !== older), { ...entry, previousUrl, state: 'queued', url: null, sentAt: null, currentUrl: null }];
 }
 
-/** The oldest waiting photos that fit into one request. */
+/** The oldest waiting photos that fit into one request. A row is never split: one that does not fit any more waits for the next request. */
 export function nextBatch(entries) {
   const batch = [];
   let bytes = 0;
-  for (const entry of entries.filter(e => e.state === 'queued').sort((a, b) => a.addedAt - b.addedAt)) {
-    if (batch.length === BATCH_FILES || (batch.length && bytes + entry.blob.size > BATCH_BYTES)) break;
-    batch.push(entry);
-    bytes += entry.blob.size;
+  const waiting = entries.filter(e => e.state === 'queued').sort((a, b) => a.addedAt - b.addedAt);
+  for (const entry of waiting) {
+    if (batch.includes(entry)) continue;
+    const together = entry.rowId ? waiting.filter(e => e.rowId === entry.rowId) : [entry];
+    const size = together.reduce((total, e) => total + e.blob.size, 0);
+    if (batch.length && (batch.length + together.length > BATCH_FILES || bytes + size > BATCH_BYTES)) break;
+    batch.push(...together);
+    bytes += size;
   }
   return batch;
 }
@@ -103,14 +108,16 @@ export const storedImage = (volume, kind) => (typeof volume[FIELDS[kind].url] ==
 
 /**
  * Decides about one photo of a batch. `volume` is the fresh document, null = deleted. Returns { update, result }: `result` for applySent,
- * `update` only when something has to be written. A picture other than the one the owner saw is never replaced.
+ * `update` only when something has to be written; null in it means that the field has to go, because the proportions belonged to the previous
+ * picture. A picture other than the one the owner saw is never replaced.
  */
 export function planImage(volume, entry, url) {
   if (!volume) return { update: null, result: { gone: true } };
   const current = storedImage(volume, entry.kind), fields = FIELDS[entry.kind];
   if (current === url) return { update: null, result: { url } }; // an earlier attempt got through without an answer
   if (current !== entry.previousUrl) return { update: null, result: { conflict: current } };
-  return { update: { [fields.url]: url, ...(fields.ratio && { [fields.ratio]: entry.ratio }) }, result: { url } };
+  const hasRatio = fields.ratio && (entry.ratio || fields.ratio in volume);
+  return { update: { [fields.url]: url, ...(hasRatio && { [fields.ratio]: entry.ratio || null }) }, result: { url } };
 }
 
 /** Names of the fields to delete together with the picture. Throws the code 'changed' when it is not the one the owner saw. */

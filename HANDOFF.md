@@ -395,7 +395,7 @@ Decyzje techniczne:
 - **Podmiana** dodała drugi plik obok pierwszego. **Usunięcie** zostawiło oba pliki w repo i wyczyściło pola tomu, zgodnie z planem.
 - **Zabezpieczenia:** `test.html` i `spines/test.html` dają na Pages 404, a próba zmiany workflow tokenem Workera została odrzucona (HTTP 403).
 - **Baza:** `restore-diff` po testach pokazał tylko zmiany z „Uzupełnij” przy Maid Skaterze.
-- **Poprawione ręcznie:** Kara no Kyoukai (Puste Granice) 3 ma `spineMm` 21. Wysokości serii z linijki (`manual`): Maid Skater 181 mm, Puste Granice 180 mm. To pierwsze wysokości `manual` w bazie.
+- **Poprawione ręcznie:** Kara no Kyoukai (Puste Granice) 3 ma `spineMm` 21. Pierwsze wysokości `manual` w bazie są przy **tomach**, nie przy seriach (sprawdzone w kopii z 19.12.2026, 20:07): Maid Skater 1 ma 180 mm (linijka z testów: 181), Puste Granice 3 ma 180 mm. Obie serie mają nadal 190 mm z BN.
 
 **Pomiary z testów 5a (19.12.2026)**, ważne dla 5d (tabela i wnioski: `docs/ETAP-5.md`, 5d, „Bramka”):
 - Maid Skater 1: linijka 181 × 11 mm, `spineRatio` ze zdjęć 15,81 i 15,75 (prawdziwa proporcja 16,45).

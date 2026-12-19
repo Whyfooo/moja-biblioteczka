@@ -32,6 +32,12 @@ export function project([a, b, c, d, e, f, g, h], u, v) {
   return { x: (a * u + b * v + c) / w, y: (d * u + e * v + f) / w };
 }
 
+/** The opposite of `project`: where a point of the photo lies on the rectangle. */
+export function unproject([a, b, c, d, e, f, g, h], { x, y }) {
+  const m00 = a - x * g, m01 = b - x * h, m10 = d - y * g, m11 = e - y * h, det = m00 * m11 - m01 * m10;
+  return { u: ((x - c) * m11 - m01 * (y - f)) / det, v: (m00 * (y - f) - (x - c) * m10) / det };
+}
+
 /** Focal length of a typical main camera of a phone (26 mm equivalent), in parts of the diagonal of the photo. */
 const FOCAL = 0.6;
 /** Above this ratio of the sides a turn around the long axis cannot be told from a slightly misplaced corner. */

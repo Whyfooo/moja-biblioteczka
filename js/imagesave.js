@@ -24,10 +24,13 @@ const planBatch = (batch, urls, read) => Promise.all(batch.map(async entry =>
   ({ entry, ...planImage(await readCurrent(read, 'volumes', entry.volumeId), entry, urls.get(entry.id)) })));
 const resultsOf = plans => new Map(plans.map(({ entry, result }) => [entry.id, result]));
 
+/** A field with null is removed: "no proportions" is stored as no field. */
+const toFirestore = update => Object.fromEntries(Object.entries(update).map(([name, value]) => [name, value ?? deleteField()]));
+
 /** Writes the addresses of a stored batch in one transaction. `urls`: entry ID -> address. Returns { results } for applySent. */
 export const storeImages = (batch, urls) => runTransaction(db, async transaction => {
   const plans = await planBatch(batch, urls, ref => transaction.get(ref));
-  for (const { entry, update } of plans) if (update) transaction.update(doc(db, 'volumes', entry.volumeId), update);
+  for (const { entry, update } of plans) if (update) transaction.update(doc(db, 'volumes', entry.volumeId), toFirestore(update));
   return { results: resultsOf(plans) };
 });
 

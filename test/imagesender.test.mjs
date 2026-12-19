@@ -161,3 +161,15 @@ test('trial mode: accepted photos leave the queue, nothing waits for publication
   assert.deepEqual([t.states(), t.view().planned, t.timers()], [[], [{ id: 'a' }], 0]);
   assert.match(t.view().status.text, /próbny/);
 });
+
+test('a row is added at once and goes as one batch', async () => {
+  const t = setup();
+  await t.sender.open();
+  await t.sender.add(photo('single'));
+  await t.sender.add(['a', 'b', 'c'].map(id => photo(id, { rowId: 'r', addedAt: 1 })));
+  await t.sender.send();
+  assert.deepEqual(t.batches, [['single', 'a', 'b', 'c']]);
+  await t.sender.add(Array.from({ length: 12 }, (_, i) => photo(`p${i}`, { rowId: 'q', addedAt: 2 })));
+  await t.wait(0);
+  assert.equal(t.batches[1].length, 12);
+});

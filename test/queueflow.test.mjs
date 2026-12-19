@@ -29,6 +29,20 @@ test('nextBatch: oldest first, limits of count and size, only waiting photos', (
   assert.deepEqual(nextBatch([{ ...photo('a'), state: 'sent' }, { ...photo('b'), state: 'conflict' }]), []);
 });
 
+test('nextBatch: a row goes in one request, never split, also next to single photos', () => {
+  const row = (rowId, count, addedAt) => Array.from({ length: count }, (_, i) => photo(`${rowId}${i}`, undefined, { volumeId: `${rowId}${i}`, rowId, addedAt }));
+  const entries = queue(photo('x', 'x', { addedAt: 1 }), photo('y', 'y', { addedAt: 2 }), ...row('r', 12, 3), ...row('s', 5, 4), photo('z', 'z', { addedAt: 5 }));
+  const first = nextBatch(entries), rest = entries.filter(e => !first.includes(e)), second = nextBatch(rest), third = nextBatch(rest.filter(e => !second.includes(e)));
+  assert.deepEqual(first.map(e => e.id), ['x', 'y']);
+  assert.ok(second.length === 12 && second.every(e => e.rowId === 'r'));
+  assert.deepEqual(third.map(e => e.id), ['s0', 's1', 's2', 's3', 's4', 'z']);
+});
+
+test('planImage: a photo that measured nothing stores no proportions and removes the old ones', () => {
+  assert.deepEqual(planImage({ spineMm: 11 }, photo('a', 'a', { ratio: null }), 'new').update, { spineUrl: 'new' });
+  assert.deepEqual(planImage({ spineUrl: '', spineRatio: 16 }, photo('a', 'a', { ratio: null }), 'new').update, { spineUrl: 'new', spineRatio: null });
+});
+
 test('timeToSend: a full batch, a quiet minute, the button, and a limit of GitHub', () => {
   assert.equal(timeToSend([], 0), null);
   const one = queue(photo('a', 'a', { addedAt: 1000 }));

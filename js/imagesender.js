@@ -122,9 +122,9 @@ export function createSender({
       status = null;
       changed();
     },
-    /** Throws when the browser cannot keep the photo. */
-    async add(entry) {
-      entries = await queue.update(all => addEntry(all, entry));
+    /** One entry, or all spines of a row at once: everything or nothing. Throws when the browser cannot keep the photo. */
+    async add(added) {
+      entries = await queue.update(all => [added].flat().reduce((list, entry) => addEntry(list, entry), all));
       if (pause === 'soft') pause = null;
       changed();
     },
