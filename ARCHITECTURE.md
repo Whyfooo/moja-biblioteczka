@@ -19,7 +19,7 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/inputs.js` | Parsery pól panelu: grubość, wymiary, strony, ISBN. `null` = puste, `undefined` = błąd. Bez importów. |
 | `js/volumes.js` | Numery tomów: parsowanie wpisu zbiorczego i pola pojedynczego (także 6.5), duplikaty, zapis zakresów, odmiana „tom”. |
 | `js/shelves.js` | Kolejność serii: `moveSeries` (przeciąganie), `nextOrder`, `parseOrder`. Bez importów. |
-| `js/shelfheight.js` | Czyste: wysokość tomu na rysunku (tom → seria → domyślne 190 mm) i dopisek do popupu. Domyślnej wysokości nigdy nie zapisywać. Jeszcze niepodpięte (5b). |
+| `js/shelfheight.js` | Czyste: wysokość tomu na rysunku (tom → seria → domyślne 190 mm) i dopisek do popupu. Domyślnej wysokości nigdy nie zapisywać. |
 | `js/scanflow.js` | Skaner, czysta logika: sprawdzanie odpowiedzi, następny krok, `ScanError` i wszystkie komunikaty błędów. |
 | `js/openlibrary.js`, `js/seriesmatch.js` | Czyste: odczyt odpowiedzi Open Library; dopasowanie serii po ISBN i nazwie, wyszukiwanie, zapis wydawcy. |
 | `js/seriespick.js`, `js/publishers.js` | Czyste: ręczny wybór serii. Czy katalog podaje inną serię (`isOtherSeries`); wydawca po prefiksie ISBN (`publisherByIsbn`, tabela prefiksów policzona w BN). |
@@ -66,7 +66,8 @@ jest w `js/`. Zmienne CSS oraz mapy typów i kolorów są nadal osobno w każdym
 1. Init Firebase, rejestracja `onAuthStateChanged`.
 2. `loadData()`: dwa `getDocs` czytają całe kolekcje: `series` z `orderBy('order')` i `volumes` z `orderBy('seriesId')`. Brak cache. Dokumenty w innym formacie odpadają (`splitByVersion`), a pasek mówi, ile ich było.
 3. Serie są przydzielane do regałów według `bookcase`. Seria bez `bookcase` trafia w pamięci do najmniej zapełnionego regału (bez zapisu).
-4. `renderAll()` czyści DOM i pakuje tomy po kolei na 6 półek każdego regału z limitem `SHELF_W = 724` px. Szerokość tomu to `spineMm` (albo domyślnie 9 dla mangi i 13 dla light novel) plus 1 px odstępu.
+4. `renderAll()` czyści DOM i pakuje tomy po kolei na 6 półek każdego regału z limitem `SHELF_W = 724` px. Szerokość tomu to `spineMm` (albo domyślnie 9 dla mangi i 13 dla light novel) plus 1 px odstępu. Wysokość daje `drawnHeight` (1 px = 1 mm) i nie wpływa na pakowanie. Półka ma co najmniej 217 px i rośnie z najwyższym tomem.
+   Zdjęcie grzbietu (`spinePicture`) leży na kolorze i napisie, więc bez niego albo po błędzie widać zwykły grzbiet.
 5. Po zalogowaniu `isAdmin = !!user` i ponowne rysowanie z drag & drop.
 6. Drop: `performDrop` dostaje cel `{caseIdx, before | after}` (bez obu: koniec regału), `moveSeries` zwraca nowe tablice albo `null`, gdy nic się nie zmienia (wtedy bez zapisu). Potem `scheduleSave` po 800 ms zapisuje `bookcase` i `order` **wszystkich** serii jednym `writeBatch`.
 
@@ -158,7 +159,7 @@ Jak dodać krok: funkcja w `STEPS` (zwraca `{ step, ... }`), napis w `STEP_TEXT`
 
 ## Obrazy (grzbiety)
 
-Plan i decyzje: `docs/ETAP-5.md`. Pliki są w repo `biblioteczka-obrazy/obrazy`, pod innym originem niż strona. Regał jeszcze ich nie rysuje (etap 5b).
+Plan i decyzje: `docs/ETAP-5.md`. Pliki są w repo `biblioteczka-obrazy/obrazy`, pod innym originem niż strona. Regał rysuje je od v1.16.
 
 Droga zdjęcia: `takeSpine` (`js/imageflow.js`) → rogi → prostowanie → „było / będzie” → kolejka (IndexedDB) → `createSender` → `POST /images` (jeden commit)
 → `storeImages` (jedna transakcja na paczkę) → sprawdzanie, czy plik jest na Pages → wpis znika z kolejki.
@@ -282,5 +283,7 @@ nigdzie zapisany, bo wynika z pakowania przy rysowaniu.
 - Strona nie działa otwarta z dysku (`file://`), bo przeglądarka blokuje importy. Potrzebny lokalny serwer.
 - Strażnik w testach łapie tylko znane wzorce. Nowy kod z `innerHTML` trzeba przejrzeć ręcznie.
 - **Stare `width` (v1) to grubość grzbietu, a `widthMm` (v2) to szerokość okładki.**
+- `.shelf` musi mieć `overflow: clip`, nie samo `hidden`: ukryty element też jest przewijany przez `scrollIntoView` i książki unoszą się nad półkę.
+- Obraz w przeciąganej serii musi mieć `draggable = false` i `pointer-events: none`, inaczej przeglądarka przeciąga obraz zamiast serii.
 - `spineMm` w mm jest rysowane w px. Fizyczna półka ma ok. 750 mm, a kod przyjmuje 724.
 - Domyślne grubości (`js/common.js`) służą tylko do rysowania. Panel ich nie zapisuje.

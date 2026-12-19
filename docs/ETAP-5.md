@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b: logika gotowa, podglądy czekają na ocenę.
+**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b (v1.16) gotowy, czeka na push i testy właściciela.
 
 ## Kontekst
 
@@ -175,6 +175,8 @@ Gdy token wycieknie: usuń go na GitHubie i powtórz kroki 5–7.
 - Domyślna wysokość służy tylko do rysowania i nigdy nie trafia do bazy. Dziś dotyczy 95 ze 103 serii, dlatego krawędź widzisz tylko Ty. Znika w miarę wpisywania pomiarów.
 - Szerokość zostaje `spineMm`, obraz wypełnia prostokąt. Pakowanie zależy tylko od grubości, więc **układ tomów na półkach się nie zmieni**.
 - `<img loading="lazy" decoding="async">` o stałym rozmiarze w obecnym `.book`. Kolor i napis zostają pod spodem, więc widać je przy ładowaniu i po błędzie.
+- Tom wyższy niż półka podnosi swoją półkę i regał; nic nie jest przycinane.
+- Teksty i krawędź o nieznanej wysokości tylko po zalogowaniu (decyzja 19.12.2026).
 - Przyciemnianie nieprzeczytanych, filtry, wyszukiwarka i przeciąganie bez zmian.
 
 **Na telefonie (ok. 390 px):** regał ma 760 px, więc widać ok. połowę półki. Dopasowanie do ekranu dałoby tomowi 11 mm ok. 5 px, czyli nic czytelnego. Dlatego:

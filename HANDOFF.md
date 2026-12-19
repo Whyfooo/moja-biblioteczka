@@ -22,7 +22,7 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b: logika gotowa, podglądy czekają na ocenę właściciela**, opis w „Etap 5b” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) gotowy lokalnie, podglądy zatwierdzone, czeka na push i testy właściciela**, opis w „Etap 5b” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
@@ -405,26 +405,33 @@ Decyzje techniczne:
 
 **Narzędzia (lokalne):** `node tmp/atrapa/s8.mjs`, `shots5a.mjs` (podglądy do `tmp/obrazy/`).
 
-### Etap 5b: regał w prawdziwych proporcjach (w toku, 19.12.2026)
+### Etap 5b: regał w prawdziwych proporcjach (v1.16, 19.12.2026)
 
-**STOP na ocenę podglądów** `tmp/obrazy/5b-*.png`. W repo jest logika (`js/shelfheight.js`, jeszcze niepodpięta) i poprawka diagnostyki. `index.html` jest bez zmian.
+**STOP: push i testy właściciela** (lista w `docs/ETAP-5.md`, „Twoje testy na telefonie”). Workera nie trzeba wdrażać. Format danych bez zmian, strona niczego nowego nie zapisuje.
 
-- **Szkic regału** tworzy `tmp/atrapa/draft5b.mjs` (lokalny): czyta `index.html` i zapisuje `tmp/obrazy/index-5b.html`, a z `--apply` zmienia sam `index.html`. Po akceptacji: `--apply`, wersja v1.16, sprawdzenia jeszcze raz, dokumenty.
-- **Do decyzji właściciela:** wygląd oznaczenia nieznanej wysokości: A (biało-czarna krawędź 3 px) albo B (złota 2 px, rekomendowana). Dotyczy 509 z 616 tomów.
+Decyzje właściciela (19.12.2026):
+- **Oznaczenie nieznanej wysokości:** złota przerywana krawędź 2 px, tylko po zalogowaniu. Wariant biało-czarny 3 px odrzucony. Dotyczy 509 z 616 tomów.
+- **„Wysokość nieznana, rysuję 190 mm”** w popupie też tylko po zalogowaniu. Bez logowania linii nie ma wcale (zamiast neutralnego „Wysokość nieznana”), bo odwiedzającemu nic to nie daje. Dopisek „Wysokość ok. 200 mm (BN)” widzą wszyscy.
+
+**Tom wyższy niż półka:** rośnie cała jego półka, a z nią regał. Nic się nie przycina ani nie wystaje. Zwykła półka ma 217 px i mieści tomy do 200 mm; tom 250 mm daje półkę 267 px, a 300 mm 317 px. Pozostałe półki zostają bez zmian, więc półki sąsiednich regałów przestają być na jednej wysokości. Limit to 500 mm, jak w panelu.
+
 - **Diagnostyka podglądu** nie pokazuje się już na ekranach zdjęcia grzbietu i listy konfliktów, a wraca przy skanowaniu kodów.
 
 Decyzje techniczne:
 - Wysokość spoza 50–500 mm (limity panelu) jest pomijana, żeby błędny dokument nie rozciągnął półki. Źródła `openlibrary` i `estimate` mają w popupie „ok.”, tak jak `bn`.
 - Na ekranie do 860 px regały stoją obok siebie w jednym przewijanym rzędzie, a napis „Regał N” trzyma się lewej krawędzi.
+- Półka ma `overflow: clip`. Przy `hidden` wyszukiwarka (`scrollIntoView`) potrafiła przewinąć wnętrze półki i unieść książki o kilka pikseli; to stara usterka, widoczna przy teście wysokich tomów.
 - Popup wyższy od ekranu przewija się w środku. Dotąd na małym telefonie był ucięty z obu stron, razem z przyciskiem zamykania.
 
-Sprawdzone na szkicu, w Firefoksie na atrapie z katalogiem z kopii i zmyślonymi obrazami: ten sam układ tomów na półkach co w v1.15, filtry, wyszukiwarka, popup, strzałki, złe i brakujące adresy obrazów.
-Dziś na telefonie (390 px) ucięte jest 185 px lewego brzegu regału; w szkicu widać go od krawędzi.
+**Przeciąganie** (`s10.mjs`, przed commitem): 7 rodzajów upuszczenia przy rozmiarze komputera i telefonu, z obrazami i bez. Na komputerze kolejność po każdym kroku jest taka sama jak w v1.15. Zapis zmienia tylko `bookcase` i `order`. Prawdziwa mysz w przeglądarce testowej zaczyna przeciąganie serii, a nie obrazu; samo upuszczenie jest na zdarzeniach syntetycznych, bo headless nie wysyła `drop`. **Na produkcji nadal nie testować** (B3).
+
+Sprawdzone w Firefoksie na atrapie z katalogiem z kopii i zmyślonymi obrazami: ten sam układ tomów na półkach co w v1.15, filtry, wyszukiwarka, popup, strzałki, złe i brakujące adresy obrazów.
+Na telefonie (390 px) ucięte było 185 px lewego brzegu regału w v1.15; w v1.16 widać go od krawędzi.
 
 **Wydajność z 616 obrazami** (Firefox bez okna, komputer, serwer lokalny): rysowanie regałów 33 zamiast 18 ms, przy rozmiarze telefonu 25 zamiast 16 ms; przewijanie przy rozmiarze telefonu bez różnicy.
 Pierwsze wejście pobiera 325 obrazów przy rozmiarze telefonu i 482 na komputerze, bo `loading="lazy"` bierze też to, co jest blisko ekranu. Prawdziwy telefon i sieć niesprawdzone.
 
-**Narzędzia (lokalne):** z `DRAFT=tmp/obrazy/index-5b.html PICS=1`: `shots5b.mjs` (podglądy i sprawdzenia), `variant5b.mjs`, `perf5b.mjs` (uruchamiać bez niczego w tle), `cold5b.mjs`. Diagnostyka: `s9.mjs`.
+**Narzędzia (lokalne):** z `PICS=1 OLD=tmp/obrazy/index-v115.html` (v1.15 pod `?old=1`): `shots5b.mjs` (podglądy i sprawdzenia), `tall5b.mjs` (wysokie tomy), `s10.mjs` (przeciąganie), `perf5b.mjs` (uruchamiać bez niczego w tle), `cold5b.mjs`. Diagnostyka: `s9.mjs`.
 
 ## Propozycje
 
@@ -562,4 +569,5 @@ Pierwsze wejście pobiera 325 obrazów przy rozmiarze telefonu i 482 na komputer
 | `a3eea30` | 19.12.2026 | Wyniki prawdziwego zapisu, 5a zamknięty |
 | `a37e167` | 19.12.2026 | 5b: wysokość tomu na rysunku (`js/shelfheight.js`), niepodpięta |
 | `3f67331` | 19.12.2026 | 5b: diagnostyka podglądu schowana na ekranach zdjęcia |
-| (ten commit) | 19.12.2026 | Dokumenty: 5b czeka na ocenę podglądów |
+| `8b1c1a5` | 19.12.2026 | Dokumenty: 5b czeka na ocenę podglądów |
+| (ten commit) | 19.12.2026 | 5b: regał podpięty, v1.16, dokumenty |

@@ -48,7 +48,7 @@
 
   .format-note { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--accent); padding: 0.6rem 2rem; background: var(--bg2); border-bottom: 1px solid var(--accent); }
   .search-bar { padding: 0.75rem 2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 0.75rem; }
-  .search-input { background: var(--bg3); border: 1px solid var(--wood-light); border-radius: 3px; padding: 0.45rem 0.8rem; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; outline: none; transition: border-color 0.15s; width: 280px; }
+  .search-input { background: var(--bg3); border: 1px solid var(--wood-light); border-radius: 3px; padding: 0.45rem 0.8rem; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; outline: none; transition: border-color 0.15s; width: 280px; min-width: 0; }
   .search-input:focus { border-color: var(--gold-dim); }
   .search-input::placeholder { color: var(--text-faint); }
   .search-count { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--text-dim); }
@@ -76,8 +76,9 @@
 
   .shelf {
     background: var(--wood-mid); border-bottom: 9px solid var(--wood-light);
-    border-radius: 2px 2px 0 0; padding: 4px 4px 0; margin-bottom: 3px;
-    min-height: 145px; display: flex; align-items: flex-end; gap: 1px; position: relative; overflow: hidden; width: 100%;
+    border-radius: 2px 2px 0 0; padding: 8px 4px 0; margin-bottom: 3px;
+    min-height: 217px; display: flex; align-items: flex-end; gap: 1px; position: relative; width: 100%;
+    overflow: hidden; overflow: clip; /* clip: scrollIntoView (search) would scroll a hidden shelf and lift its books */
   }
   .shelf::after { content: ''; position: absolute; bottom: -9px; left: 0; right: 0; height: 9px; background: linear-gradient(to bottom, var(--wood-edge), var(--wood-light)); }
   .shelf-spacer { flex: 1; min-width: 4px; }
@@ -101,7 +102,7 @@
   }
 
   .book {
-    height: 130px; min-width: 7px; border-radius: 1px 1px 0 0;
+    min-width: 7px; border-radius: 1px 1px 0 0;
     cursor: pointer; display: flex; align-items: center; justify-content: center;
     position: relative; transition: transform 0.12s ease; flex-shrink: 0;
     border-right: 1px solid rgba(0,0,0,0.3); border-top: 1px solid rgba(255,255,255,0.08);
@@ -112,13 +113,20 @@
   .book-spine-text {
     font-size: 9px; font-family: 'JetBrains Mono', monospace;
     writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg);
-    white-space: nowrap; overflow: hidden; max-height: 124px;
+    white-space: nowrap; overflow: hidden; max-height: calc(100% - 6px);
     letter-spacing: 0.04em; padding: 0 1px; pointer-events: none;
+  }
+  /* Over the color and the label, which stay visible while the picture loads or when it is missing. Covers the borders too. */
+  .book-picture { position: absolute; top: -1px; left: 0; width: calc(100% + 1px); height: calc(100% + 1px); border-radius: inherit; pointer-events: none; }
+  /* Nobody has measured this volume or its series. Only the owner sees it. */
+  .book.height-unknown::after {
+    content: ''; position: absolute; top: -1px; left: 0; right: -1px; height: 2px; pointer-events: none;
+    background: repeating-linear-gradient(90deg, var(--gold) 0 3px, var(--bg2) 3px 5px);
   }
 
   /* DROP ZONE między seriami */
   .drop-zone {
-    width: 0px; min-height: 130px; flex-shrink: 0; border-radius: 2px;
+    width: 0px; align-self: stretch; flex-shrink: 0; border-radius: 2px;
     transition: width 0.15s; opacity: 0; overflow: hidden;
   }
   .drop-zone.active { opacity: 1; background: rgba(212,136,90,0.25); width: 8px; }
@@ -144,7 +152,7 @@
   /* POPUP */
   .popup-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 1000; align-items: center; justify-content: center; padding: 1rem; }
   .popup-overlay.active { display: flex; }
-  .popup { background: var(--bg2); border: 1px solid var(--wood-light); border-radius: 8px; padding: 0; max-width: 440px; width: 100%; position: relative; overflow: hidden; box-shadow: 0 24px 80px rgba(0,0,0,0.9); animation: popup-in 0.18s ease; display: block; }
+  .popup { background: var(--bg2); border: 1px solid var(--wood-light); border-radius: 8px; padding: 0; max-width: 440px; width: 100%; max-height: 100%; position: relative; overflow: hidden auto; box-shadow: 0 24px 80px rgba(0,0,0,0.9); animation: popup-in 0.18s ease; display: block; }
   @keyframes popup-in { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   .popup-close { position: absolute; top: 0.75rem; right: 0.9rem; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1); border-radius: 50%; color: var(--text-dim); font-size: 1rem; cursor: pointer; line-height: 1; transition: all 0.1s; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; z-index: 10; }
   .popup-close:hover { color: var(--text); background: rgba(0,0,0,0.7); }
@@ -167,14 +175,16 @@
   .dot-read { background: var(--read); box-shadow: 0 0 6px rgba(90,154,106,0.5); }
   .dot-unread { background: var(--unread); }
   .popup-pub { font-size: 0.8rem; color: var(--text-faint); margin-top: 0.6rem; font-style: italic; }
+  .popup-height { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--text-dim); margin-top: 0.6rem; }
+  .popup-height:empty { display: none; }
   .popup-note { margin-top: 0.75rem; padding: 0.5rem 0.75rem; background: rgba(212,136,90,0.08); border-left: 2px solid var(--accent); border-radius: 0 3px 3px 0; font-size: 0.85rem; color: var(--text-dim); font-style: italic; line-height: 1.4; }
   .popup-spine { display: inline-block; margin-top: 0.9rem; font-size: 0.85rem; color: var(--gold); text-underline-offset: 0.25em; }
   .popup-spine[hidden] { display: none; }
   .popup-arrow { position: fixed; top: 50%; transform: translateY(-50%); background: rgba(20,14,8,0.85); border: 1px solid var(--wood-light); border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text); font-size: 1.1rem; transition: all 0.15s; z-index: 1100; user-select: none; box-shadow: 0 4px 16px rgba(0,0,0,0.5); }
   .popup-arrow:hover { background: rgba(0,0,0,0.95); border-color: var(--gold); color: var(--gold); }
   .popup-arrow.disabled { opacity: 0.25; cursor: default; pointer-events: none; }
-  .popup-arrow-left { left: calc(50% - 280px); }
-  .popup-arrow-right { right: calc(50% - 280px); }
+  .popup-arrow-left { left: max(0.5rem, calc(50% - 280px)); }
+  .popup-arrow-right { right: max(0.5rem, calc(50% - 280px)); }
   .popup-progress { margin-top: 0.75rem; }
   .popup-progress-label { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--text-dim); margin-bottom: 4px; display: flex; justify-content: space-between; }
   .popup-progress-bar { height: 5px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
@@ -190,6 +200,13 @@
   .modal input:focus { border-color: var(--gold-dim); }
   .modal-error { font-size: 0.78rem; color: var(--accent); margin-bottom: 0.75rem; display: none; font-family: 'JetBrains Mono', monospace; }
   .modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+
+  /* A bookcase does not fit on the screen: they stand side by side and scroll sideways from the left edge of the first one. The scale stays 1 px = 1 mm. */
+  @media (max-width: 860px) {
+    main { padding: 1rem 0 2rem; }
+    .bookcase-grid { flex-wrap: nowrap; justify-content: flex-start; gap: 1rem; padding: 0 1rem 1rem; overscroll-behavior-x: contain; }
+    .bookcase-label { position: sticky; left: 1rem; width: max-content; }
+  }
 </style>
 </head>
 <body>
@@ -215,7 +232,7 @@
   <div class="stat"><div class="stat-n" id="stat-series">–</div><div class="stat-l">serii</div></div>
 </div>
 
-<div class="version-tag">v1.15</div>
+<div class="version-tag">v1.16</div>
 <div class="format-note" id="format-note" role="status" hidden></div>
 <div class="search-bar">
   <input type="text" class="search-input" id="search-input" placeholder="Szukaj serii..." oninput="onSearch(this.value)">
@@ -253,6 +270,7 @@
       <div class="popup-tags" id="popup-tags"></div>
       <div class="popup-row"><div class="status-dot" id="popup-dot"></div><span id="popup-status"></span></div>
       <div class="popup-pub" id="popup-pub"></div>
+      <div class="popup-height" id="popup-height"></div>
       <div class="popup-note" id="popup-note" style="display:none"></div>
       <div class="popup-progress" id="popup-progress" style="display:none">
         <div class="popup-progress-label">
@@ -289,6 +307,8 @@ import { db, collection, getDocs, doc, query, orderBy, writeBatch } from "./js/f
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "./js/auth.js";
 import { docsToArray, safeColor, safeCoverUrl, spineWidth } from "./js/common.js";
 import { skippedText, splitByVersion } from "./js/docversion.js";
+import { safeSpineUrl } from "./js/imageurl.js";
+import { drawnHeight, heightNote } from "./js/shelfheight.js";
 import { moveSeries } from "./js/shelves.js";
 
 const SHELF_W = 724;
@@ -376,6 +396,19 @@ function makeEl(tag, className, text) {
   el.className = className;
   el.textContent = text;
   return el;
+}
+
+/** Photo of a spine. It fills the book, whose size comes from the measurements, so nothing moves when it loads. */
+function spinePicture(url) {
+  const img = document.createElement('img');
+  img.className = 'book-picture';
+  img.loading = 'lazy'; // has to be set before src
+  img.decoding = 'async';
+  img.alt = ''; // the label underneath says the same
+  img.draggable = false; // the series is dragged, not the picture
+  img.addEventListener('error', () => img.remove());
+  img.src = url;
+  return img;
 }
 
 function getFilteredSeriesIds() {
@@ -486,13 +519,17 @@ function renderAll() {
 
         vols.forEach(v => {
           const w = spineWidth(v.spineMm, s.type);
+          const {heightMm, source} = drawnHeight(v, s);
+          const spineUrl = safeSpineUrl(v.spineUrl);
           const el = document.createElement('div');
-          el.className = 'book'+(v.read?'':' unread-dim');
+          el.className = 'book'+(v.read?'':' unread-dim')+(isAdmin && source===null?' height-unknown':'');
           el.style.width = `${w}px`;
+          el.style.height = `${heightMm}px`;
           el.style.background = safeColor(s.spineColor, 'transparent');
           const label = makeEl('span', 'book-spine-text', `${s.shortName||s.name} ${v.volNumber}`);
           label.style.color = safeColor(s.spineTextColor, '#fff');
           el.appendChild(label);
+          if(spineUrl) el.appendChild(spinePicture(spineUrl));
           el.addEventListener('click', e => { e.stopPropagation(); openPopup(v,s); });
           block.appendChild(el);
         });
@@ -625,6 +662,8 @@ window.openPopup = function(v, s) {
   document.getElementById('popup-status').textContent = v.read?'Przeczytane':'Nieprzeczytane';
   document.getElementById('popup-status').style.color = v.read?'var(--read)':'var(--text-dim)';
   document.getElementById('popup-pub').textContent = s.publisher||'';
+  const height = drawnHeight(v, s); // that nobody has measured it matters only to the owner
+  document.getElementById('popup-height').textContent = height.source===null && !isAdmin ? '' : heightNote(height);
 
   const noteEl = document.getElementById('popup-note');
   if(v.note && v.note.trim()) {
