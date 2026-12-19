@@ -43,9 +43,9 @@ const lastSaved = (saved, onSpine) => saved && h('div', { class: 'saved' }, h('p
 
 /**
  * Back or front cover. `note` explains why the owner sees this screen. `saved` is about the previous volume.
- * `onNumber` is given when only the volume number is missing, so it can be typed instead of photographed.
+ * `onRow` starts a photo of a whole row of spines. `onNumber` is given when only the volume number is missing, so it can be typed instead of photographed.
  */
-export function photoScreen({ side, note, saved, live, onSpine, onFile, onLive, onIsbn, onNumber, onBackAgain, onManual }) {
+export function photoScreen({ side, note, saved, live, onSpine, onRow, onFile, onLive, onIsbn, onNumber, onBackAgain, onManual }) {
   const file = h('input', {
     type: 'file', accept: 'image/*', capture: 'environment', id: 'photo-file', class: 'visually-hidden',
     on: { change: event => { const [picked] = event.target.files; event.target.value = ''; if (picked) onFile(picked); } },
@@ -59,7 +59,8 @@ export function photoScreen({ side, note, saved, live, onSpine, onFile, onLive, 
       h('span', { class: 'frame-hint' }, back ? 'Kod kreskowy i numer ISBN ostro i z bliska' : 'Cały przód: tytuł i\u00a0numer tomu')),
     isbnEntry(onIsbn),
     h('div', { class: 'links' },
-      onBackAgain && button('Jeszcze raz tył', onBackAgain, 'btn-link'), button('Wypełnij ręcznie', onManual, 'btn-link')),
+      onBackAgain && button('Jeszcze raz tył', onBackAgain, 'btn-link'), button('Wypełnij ręcznie', onManual, 'btn-link'),
+      onRow && button('Zdjęcie rzędu grzbietów', onRow, 'btn-link')),
     actions(
       live && button('Podgląd na żywo', onLive),
       file, h('label', { for: 'photo-file', class: 'btn btn-main' }, 'Zrób zdjęcie'),

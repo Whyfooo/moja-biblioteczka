@@ -159,6 +159,43 @@
   .loupe { position: absolute; top: 0.5rem; left: 0.5rem; width: 132px; height: 132px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 12px #000; pointer-events: none; }
   .loupe-right { left: auto; right: 0.5rem; }
   .loupe-low { top: auto; bottom: 0.5rem; }
+  .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); gap: 0.5rem; }
+  .chip { min-height: 2.75rem; border-radius: 4px; border: 1px dashed var(--gold-dim); background: none; color: var(--text-dim); font: 500 0.95rem 'JetBrains Mono', monospace; cursor: pointer; }
+  .chip[aria-pressed=true] { border: 1px solid var(--gold); background: var(--bg3); color: var(--gold); }
+  .btn-off { opacity: 0.45; cursor: default; }
+  .row-stage, .row-scale { --lens: clamp(4.5rem, 14vh, 7rem); width: min(100%, max(13rem, 100vh - 21.5rem - var(--lens)) * var(--ratio)); width: min(100%, max(13rem, 100dvh - 21.5rem - var(--lens)) * var(--ratio)); margin: 0 auto; }
+  .row-stage { aspect-ratio: var(--ratio); cursor: ew-resize; }
+  .row-photo { display: block; width: 100%; height: 100%; border-radius: 4px; }
+  .row-stage .quad { fill: none; }
+  .row-stage .quad, .row-stage line { vector-effect: non-scaling-stroke; }
+  line.line-auto { stroke: #fff; stroke-width: 1; stroke-dasharray: 5 4; opacity: 0.75; }
+  line.line-set { stroke: #ffd27a; stroke-width: 1.5; }
+  line.line-current { stroke-width: 3; opacity: 1; }
+  .row-scale { position: relative; height: 2rem; }
+  .row-scale i { position: absolute; top: 0.3rem; width: 0.5rem; height: 0.5rem; margin-left: -0.25rem; border: 1px solid #fff; transform: rotate(45deg); }
+  .row-scale i.line-set { background: #ffd27a; border-color: #ffd27a; }
+  .row-scale i.line-current { outline: 2px solid #ffd27a; outline-offset: 2px; }
+  .row-scale b { position: absolute; top: 1rem; transform: translateX(-50%); font-size: 0.7rem; font-weight: 400; color: var(--text-dim); }
+  .row-scale b.beside { color: var(--text); font-weight: 500; }
+  .lenses { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .lenses canvas { width: 100%; height: clamp(4.5rem, 14vh, 7rem); border-radius: 4px; background: #000; }
+  .line-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; font-size: 0.9rem; }
+  .line-bar p { display: flex; flex-direction: column; }
+  .line-bar strong { font-weight: 500; }
+  .line-bar span { font-size: 0.8rem; color: var(--text-dim); }
+  .line-bar .btn { flex: none; min-width: 7.5rem; min-height: 2.75rem; }
+  .cuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); gap: 1rem 0.5rem; padding: 1rem 0.5rem 0.5rem; background: var(--bg2); border-radius: 4px; }
+  .cut { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .cut .book-spine { height: 11rem; }
+  .cut label { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.6rem 0.5rem 0.3rem; color: var(--text); cursor: pointer; }
+  .cut input { width: 1.4rem; height: 1.4rem; accent-color: var(--gold); }
+  .cut-out .book-spine { opacity: 0.25; }
+  .cut-out span { text-decoration: line-through; color: var(--text-dim); }
+  .report { display: flex; flex-direction: column; gap: 0.6rem; }
+  .report table { width: 100%; border-collapse: collapse; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+  .report th, .report td { padding: 0.35rem 0.15rem; text-align: right; font-weight: 400; border-bottom: 1px solid var(--border); }
+  .report th:first-child { text-align: left; }
+  .report thead th { color: var(--text-dim); }
   .compare { display: flex; justify-content: center; gap: 3.5rem; padding: 1.25rem 0 1rem; background: var(--bg2); border-radius: 4px; }
   .compare figure { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
   .compare .book-spine { height: 44vh; max-height: 24rem; }

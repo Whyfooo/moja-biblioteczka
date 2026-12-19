@@ -29,7 +29,7 @@ test('admin.html writes spineMm, never the v1 width', () => {
 });
 
 test('the scanner never builds HTML from text, because its data comes from the model and the catalogues', () => {
-  for (const file of ['scan.html', 'js/scanview.js', 'js/imageview.js', 'js/imageflow.js']) {
+  for (const file of ['scan.html', 'js/scanview.js', 'js/imageview.js', 'js/imageflow.js', 'js/rowview.js']) {
     const code = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(code, /\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write/, file);
   }

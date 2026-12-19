@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b (v1.16) wdrożony, przetestowany i zamknięty; wyniki w HANDOFF.md, „Etap 5b”. 5c w toku.
+**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b (v1.16) wdrożony, przetestowany i zamknięty; wyniki w HANDOFF.md, „Etap 5b”. 5c: logika i ekrany gotowe, czeka na ocenę podglądów.
 
 ## Kontekst
 
@@ -263,6 +263,10 @@ Zakresy dotyczą błędu ustawienia rogów 0,15–0,45 mm. Pomyłki o 1 mm zdję
 
 - **Błąd systematyczny:** także przy prawdziwej grubości zdjęcia dają grzbiet za szeroki o ok. 0,4–1 mm (w jednym zdjęciu 1,4 mm), czyli wysokość zaniżoną o 2–6%. Prawdopodobnie rogi lądują minimalnie na zewnątrz krawędzi.
 - **Bramka musi ten błąd zmierzyć.** Do rozważenia: poprawka systematyczna albo instrukcja ustawiania rogów „na krawędzi, raczej do środka”.
+- **Pytanie do bramki: czy w rzędzie błąd jest mniejszy?** Wewnętrzna linia leży na styku dwóch grzbietów, więc rant i cień nie powinny jej przesuwać na zewnątrz. Skrajne tomy mają jedną krawędź zewnętrzną, więc spodziewam się ich błędu mniejszego niż przy pojedynczym zdjęciu, ale większego niż środkowych. Szpary między tomami mogą działać odwrotnie i pogrubiać środkowe.
+  - **Pomiar (testy 5c, tryb próbny):** co najmniej 2 rzędy po 8–12 tomów z serii z wysokością zmierzoną linijką, **wszystkie linie przesunięte ręcznie**. Raport pokazuje `spineRatio` i różnicę dla każdego tomu oraz średnią osobno dla środkowych i skrajnych. Wyniki: „Kopiuj wyniki”.
+  - **Dlaczego średnia:** grubości w bazie są w pełnych mm, więc pojedyncza różnica do ok. 0,5 mm nic nie znaczy.
+  - **Decyzja w 5d:** gdy średnia środkowych jest bliska zera, a skrajnych nie, wysokość serii liczyć tylko ze środkowych tomów, a `spineRatio` pojedynczych i skrajnych traktować jako gorszy pomiar albo poprawiać. Do tego 5d musi wiedzieć, z jakiego zdjęcia jest `spineRatio`. **Dziś baza tego nie zapisuje**, więc o ewentualnym polu trzeba zdecydować przed fotografowaniem całej kolekcji.
 - **Grubości w bazie są w pełnych milimetrach i bywają błędne o 1 mm.** Kontrola z progiem 1,5 mm słusznie oznaczyłaby Kara no Kyoukai 3: wobec 20 mm z bazy różnice to 1,4, 2,4 i 2,2 mm, więc próg przekraczają dwa z trzech zdjęć.
 
 ## 5e: okładki

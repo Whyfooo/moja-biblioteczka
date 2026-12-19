@@ -38,6 +38,7 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
 | `js/homography.js`, `js/spine.js` | Czyste: geometria prostokąta na zdjęciu (proporcje, przechył); rogi startowe i sprawdzenie grzbietu (`planSpine`). |
+| `js/row.js`, `js/rowview.js` | Zdjęcie rzędu (etap 5c, **jeszcze niepodpięte**). Pierwszy czysty: wybór tomów, linie podziału, cięcie (`planRow`), raport pomiarów (`rowReport`). Drugi: ekrany. |
 | `js/warp.js` | Canvas: otwarcie zdjęcia w pełnym rozmiarze, obrót, prostowanie, zapis WebP. |
 | `js/imageurl.js` | Czyste: jedyne miejsce, które uznaje adres z repo obrazów (`safeSpineUrl`, `ownImageUrl`) i tworzy adres zapasowy. |
 | `js/queueflow.js` | Czyste: reguły kolejki zdjęć, decyzja o zapisie do tomu (`planImage`), teksty błędów wysyłki. |
@@ -46,7 +47,7 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/imagesave.js` | Firestore obrazów: odczyt tomu, transakcja paczki, usunięcie zdjęcia i wersje próbne. |
 | `js/imageview.js`, `js/imageflow.js` | Ekrany zdjęć i kolejki; przebieg od zdjęcia do kolejki, panel kolejki. |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `shelfheight.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, obrazy (`homography`, `spine`, `imageurl`, `queueflow`, `imagesender`), skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `shelfheight.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, obrazy (`homography`, `spine`, `row`, `imageurl`, `queueflow`, `imagesender`), skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |
@@ -179,6 +180,8 @@ Niezmienniki obrazów:
 - Transakcja zmienia obraz tylko wtedy, gdy w bazie jest nadal ten, który właściciel widział jako „było” (`planImage`). Ten sam adres w bazie znaczy, że poprzednia próba doszła.
 - Najpierw commit, potem baza. Odwrotnie w bazie byłby adres pliku, którego nie ma.
 - `spineUrl` trafia na stronę tylko przez `safeSpineUrl`. Adres zapasowy (`raw.githubusercontent.com`) nigdy nie trafia do bazy.
+- `spineRatio` z rzędu zapisuje się tylko dla tomu, którego obie linie właściciel przesunął (albo to krawędź rzędu). Linia nieruszona lub zatwierdzona pochodzi z `spineMm`, więc potwierdzałaby sama siebie.
+- Tomy z jednego zdjęcia mają wspólne `rowId` i idą w jednej paczce. `MAX_ROW` nie może przekroczyć `BATCH_FILES` (pilnuje tego test).
 - Wpis w kolejce ma własne `id`. Nowsze zdjęcie tego samego tomu to inny wpis, także gdy starsze jest właśnie wysyłane.
 - Usuwanie z kolejki czeka na koniec wysyłki (`inTurn`), a dwie karty nie wysyłają naraz (Web Locks).
 - Tryb próbny: kolejka w pamięci, `?dry=1` i tylko odczyty.
@@ -244,7 +247,7 @@ W v1 grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowy
 | `coverUrl` | string | pełny URL `https://whyfooo.github.io/moja-biblioteczka/covers/...` albo pusty |
 | `note` | string | tylko po edycji tomu, pola może nie być |
 | `spineUrl` | string | opcjonalne: pełny adres zdjęcia grzbietu w repo obrazów. Brak pola = kolorowy grzbiet |
-| `spineRatio` | number | opcjonalne: zmierzona wysokość / szerokość grzbietu. Zapisywane i usuwane razem ze `spineUrl` |
+| `spineRatio` | number | opcjonalne: zmierzona wysokość / szerokość grzbietu. Usuwane razem ze `spineUrl`. Może go nie być przy zdjęciu z rzędu, gdy linii nie ustawiono ręcznie |
 
 `sources` mówi, skąd są `spineMm`, `heightMm`, `widthMm` i `pages`: `manual` (pomiar), `bn` (wysokość w pełnych cm,
 prawdopodobnie w górę), `openlibrary`, `estimate` (szacunek). Wartość `null` nie ma wpisu. Zapis ręczny przechodzi przez `withManualSources`.

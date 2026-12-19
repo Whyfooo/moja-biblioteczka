@@ -4,7 +4,7 @@ import { actions, button, h, screen, seriesMeta, spine } from './scanview.js';
 import { moveCorner } from './spine.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const svg = (tag, attributes, ...children) => {
+export const svg = (tag, attributes, ...children) => {
   const element = document.createElementNS(SVG, tag);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   element.append(...children);
@@ -17,7 +17,7 @@ const card = (series, volume) => h('div', { class: 'series-card' }, spine(series
     h('span', {}, [seriesMeta(series), volume.spineMm ? `grzbiet ${volume.spineMm}\u00a0mm` : 'grzbiet niezmierzony'].join(' · '))));
 
 /** The volume as the shelf draws it: the picture, or the colored spine when there is none. `alt` describes the picture. */
-function bookSpine({ src, series, volume, alt, ratio }) {
+export function bookSpine({ src, series, volume, alt, ratio }) {
   const box = h('div', { class: 'book-spine' });
   box.style.aspectRatio = `1 / ${ratio ?? 190 / spineWidth(volume.spineMm, series.type)}`;
   box.style.background = safeColor(series.spineColor, '#5c3d22');
@@ -29,7 +29,7 @@ function bookSpine({ src, series, volume, alt, ratio }) {
 }
 
 /** Locks the buttons and shows messages in the sticky bar. `element` is the whole screen. */
-const controls = (element, message) => ({
+export const controls = (element, message) => ({
   element,
   setBusy(busy) { for (const control of element.querySelectorAll('button, input')) control.disabled = busy; },
   setMessage(text, isError = false) {
@@ -37,7 +37,7 @@ const controls = (element, message) => ({
     message.classList.toggle('error', isError);
   },
 });
-const messageLine = () => h('p', { class: 'form-message', role: 'status' });
+export const messageLine = () => h('p', { class: 'form-message', role: 'status' });
 
 /** Something is being read or prepared, or it has failed (`onRetry` given). */
 export const waitScreen = ({ text, onBack }) => screen('Zdjęcie grzbietu',
@@ -88,13 +88,21 @@ const HANDLE_OFFSET = 30;
 const OUTWARD = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 const LOUPE_SIZE = 132;
 
+/** How far to move things after the finger went from `last` to `event`: a slow move is finer than the finger. */
+export function fingerStep(last, event) {
+  const dx = event.clientX - last.clientX, dy = event.clientY - last.clientY;
+  const speed = Math.hypot(dx, dy) / Math.max(1, event.timeStamp - last.timeStamp); // points per millisecond
+  const gain = Math.min(1, Math.max(0.2, speed * 4));
+  return { dx: dx * gain, dy: dy * gain };
+}
+
 /**
  * The photo with four corners to drag. `photo` is a canvas. The finger moves a corner relatively, so it never hides it, and a slow move is
  * finer than the finger: one point of the screen is several pixels of the photo.
  * `check(corners)` returns an error text or null; with an error "Dalej" is off. The text appears when the finger goes up, so it does not
- * flicker while dragging. `onNext(corners)` and `onTurn(corners)` get the current corners. Returns { element, setMessage }.
+ * flicker while dragging. `hint` replaces the instruction about one volume. `onNext(corners)` and `onTurn(corners)` get the current corners. Returns { element, setMessage }.
  */
-export function cornersScreen({ series, volume, photo, corners: start, check, onTurn, onNext, onBack }) {
+export function cornersScreen({ series, volume, photo, corners: start, hint, check, onTurn, onNext, onBack }) {
   let corners = start, scale = 1;
   const outline = svg('polygon', { class: 'quad' });
   const leads = corners.map(() => svg('line', { class: 'lead' })); // which corner a handle belongs to
@@ -122,16 +130,14 @@ export function cornersScreen({ series, volume, photo, corners: start, check, on
       event.preventDefault();
       handle.setPointerCapture(event.pointerId);
       handle.focus({ preventScroll: true });
-      last = { x: event.clientX, y: event.clientY, time: event.timeStamp };
+      last = event;
       drawLoupe(index);
     });
     handle.addEventListener('pointermove', event => {
       if (!last) return;
-      const dx = event.clientX - last.x, dy = event.clientY - last.y;
-      const speed = Math.hypot(dx, dy) / Math.max(1, event.timeStamp - last.time); // points per millisecond
-      const gain = Math.min(1, Math.max(0.2, speed * 4));
-      last = { x: event.clientX, y: event.clientY, time: event.timeStamp };
-      set(index, corners[index].x + dx * gain / scale, corners[index].y + dy * gain / scale);
+      const { dx, dy } = fingerStep(last, event);
+      last = event;
+      set(index, corners[index].x + dx / scale, corners[index].y + dy / scale);
       drawLoupe(index);
     });
     const end = () => { last = null; loupe.hidden = true; validate(true); };
@@ -199,7 +205,7 @@ export function cornersScreen({ series, volume, photo, corners: start, check, on
 
   new ResizeObserver(draw).observe(photo);
   const element = screen('Ustaw cztery rogi',
-    h('p', { class: 'note' }, `${titleOf(series, volume)}. Przeciągnij uchwyty, aż linie staną na krawędziach grzbietu. Powoli = dokładniej.`),
+    h('p', { class: 'note' }, hint ?? `${titleOf(series, volume)}. Przeciągnij uchwyty, aż linie staną na krawędziach grzbietu. Powoli = dokładniej.`),
     stage,
     h('div', { class: 'links' }, button('Obróć zdjęcie', () => onTurn(corners), 'btn-link'), button('Nowe zdjęcie', onBack, 'btn-link')),
     actions(message, next));
@@ -236,7 +242,7 @@ const photosWord = count => ({ one: 'zdjęcie', few: 'zdjęcia' }[PLURAL.select(
 const conflictsWord = count => ({ one: 'konflikt', few: 'konflikty' }[PLURAL.select(count)] ?? 'konfliktów');
 
 /** The whole picture over the page. A tap anywhere or Escape closes it. Outside the panel, because the panel is drawn again at any time. */
-function enlarge(src, title) {
+export function enlarge(src, title) {
   const dialog = h('dialog', { class: 'zoom', 'aria-label': title, on: { click: () => dialog.close(), close: () => dialog.remove() } },
     h('img', { src, alt: title }), h('p', {}, title), button('Zamknij', () => {}));
   document.body.append(dialog);
