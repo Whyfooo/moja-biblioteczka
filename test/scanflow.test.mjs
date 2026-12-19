@@ -108,7 +108,7 @@ test('readLookup: malformed answers', () => {
 });
 
 test('errors: own message for each expected code', () => {
-  const codes = [400, 401, 403, 413, 415, 500, 502, 'offline', 'timeout', 'answer', 'photo', 'camera', 'camera-denied'];
+  const codes = [400, 401, 403, 413, 415, 500, 502, 'offline', 'timeout', 'answer', 'photo', 'webp', 'camera', 'camera-denied'];
   assert.equal(new Set(codes.map(c => errorMessage(c, 'scan'))).size, codes.length);
   assert.match(new ScanError(502, 'lookup').message, /Biblioteki Narodowej/);
   assert.match(new ScanError(503, 'scan').message, /503/);

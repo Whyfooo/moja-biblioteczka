@@ -214,6 +214,7 @@ const MESSAGES = {
   answer: 'Serwer odpowiedział w nieznany sposób. Spróbuj ponownie, a jeśli to nie pomoże, wypełnij formularz ręcznie.',
   'old-format': OLD_FORMAT,
   photo: 'Nie udało się otworzyć zdjęcia. Wybierz plik JPEG, PNG albo WebP.',
+  webp: 'Ta przeglądarka nie zapisuje obrazów WebP. Użyj Chrome albo Firefoksa.',
   camera: 'Nie udało się włączyć kamery. Użyj „Zrób zdjęcie”.',
   'camera-denied': 'Przeglądarka nie ma zgody na kamerę. Włącz ją w ustawieniach strony albo użyj „Zrób zdjęcie”.',
   400: 'Serwer nie przyjął tych numerów ISBN. Wpisz ISBN ręcznie.',

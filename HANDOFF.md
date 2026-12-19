@@ -22,7 +22,7 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **w toku 5a** |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **w toku 5a**: Worker, logika i ekrany gotowe, ekrany czekają na ocenę właściciela; nic jeszcze nie jest podpięte w `scan.html` |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026, czeka na push właściciela.** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
@@ -488,4 +488,6 @@ Kopia Firestore nie zawiera obrazów, a klon nie wie, do których tomów należ�
 | `7afbfb6` | 18.12.2026 | 2C: strony pomijają dokumenty w innym formacie (`js/docversion.js`) |
 | `0aff130` | 18.12.2026 | 2C: mapowanie v1 tylko w skrypcie migracji |
 | `d5a8564` | 18.12.2026 | 2C: usunięte pozostałości, v1.14 |
+| `9934d8b` | 19.12.2026 | 5a: Worker `POST /images`, workflow repo obrazów |
+| `fb1ecf2` | 19.12.2026 | 5a: geometria grzbietu, adresy obrazów, zasady kolejki |
 | (ten commit) | 18.12.2026 | Dokumenty po fazie C |

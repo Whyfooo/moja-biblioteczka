@@ -139,6 +139,37 @@
   .diag-rows dt { color: var(--text-dim); }
   .diag-rows dd { min-width: 0; }
   .diag-picture { max-width: 100%; align-self: center; }
+  .spine-guide { display: flex; gap: 1.5rem; align-items: center; }
+  .spine-guide .book-spine { height: 46vh; max-height: 24rem; }
+  .tips { display: flex; flex-direction: column; gap: 0.7rem; padding-left: 1.1rem; font-size: 0.9rem; }
+  .book-spine { position: relative; flex: none; min-width: 0.6rem; overflow: hidden; border-radius: 1px; box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+  .book-spine span { position: absolute; inset: 0; writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; white-space: nowrap; }
+  .book-spine img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .screen-fit { gap: 0.6rem; padding-top: 0.75rem; }
+  .stage { position: relative; align-self: center; width: min(100%, 60vh * var(--ratio)); width: min(100%, 60dvh * var(--ratio)); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .corner-photo { display: block; width: 100%; height: auto; border-radius: 4px; }
+  .quad-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .quad { fill: rgba(255,210,122,0.12); stroke: #ffd27a; stroke-width: 1.5; }
+  .handle { position: absolute; width: 2.9rem; height: 2.9rem; margin: -1.45rem 0 0 -1.45rem; border-radius: 50%; border: 2px solid #ffd27a; background: rgba(15,12,9,0.55); color: #fff; font: 500 0.95rem 'JetBrains Mono', monospace; touch-action: none; cursor: grab; }
+  .loupe { position: absolute; top: 0.5rem; left: 0.5rem; width: 132px; height: 132px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 12px #000; pointer-events: none; }
+  .loupe-right { left: auto; right: 0.5rem; }
+  .loupe-low { top: auto; bottom: 0.5rem; }
+  .compare { display: flex; justify-content: center; gap: 3.5rem; padding: 1.25rem 0 1rem; background: var(--bg2); border-radius: 4px; }
+  .compare figure { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
+  .compare .book-spine { height: 44vh; max-height: 24rem; }
+  figcaption { font-size: 0.8rem; color: var(--text-dim); }
+  .queue { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 0.85rem; background: var(--bg2); border-radius: 4px; font-size: 0.9rem; }
+  .queue-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2rem; }
+  .queue-row .btn { flex: none; min-height: 2.75rem; }
+  .queue-sent { color: var(--ok); }
+  .queue a { color: var(--gold); }
+  .storage { font-size: 0.8rem; color: var(--text-dim); }
+  .conflict { display: flex; flex-direction: column; gap: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+  .conflict-choice { display: flex; gap: 1.25rem; align-items: center; }
+  .conflict-choice figure { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; flex: none; }
+  .conflict-choice img { height: 8rem; width: auto; }
+  .no-picture { height: 8rem; display: grid; place-items: center; font-size: 0.8rem; color: var(--text-dim); }
+  .conflict-buttons { display: flex; flex-direction: column; gap: 0.6rem; flex: 1; }
   #login { display: flex; flex-direction: column; gap: 1rem; padding-top: 2rem; }
 </style>
 </head>
