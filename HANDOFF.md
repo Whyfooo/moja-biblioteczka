@@ -22,14 +22,14 @@ Stan na 26.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c (v1.17) wypchnięty (`origin/main` = `4a6eb3b`), testy właściciela w toku**, pierwsze pomiary w „Etap 5c” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c (v1.17) wypchnięty (`origin/main` = `4a6eb3b`), testy właściciela w toku**, pierwsze pomiary w „Etap 5c”. **Rogi i linie na komputerze: ekrany gotowe, niepodpięte, STOP na ocenę podglądów** |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (254 testy `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (259 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -487,6 +487,22 @@ Decyzje techniczne:
 
 **Narzędzia (lokalne):** `node tmp/atrapa/s11.mjs` (cała ścieżka), `shots5c.mjs` (podglądy).
 
+### Rogi i linie na komputerze (26.12.2026, przed v1.18)
+
+**STOP: ocena podglądów `tmp/obrazy/pc-*.png`** i trzy pytania z `docs/ETAP-5.md`, „5c na komputerze”. Ekrany i logika są gotowe i przetestowane na atrapie, ale **niepodpięte**: `js/imageflow.js`, `js/rowflow.js` i `scan.html` (poza CSS) jeszcze ich nie używają.
+Bez podpięcia, czyli zaraz po pushu, działają tylko: strzałki o 1 piksel zdjęcia (Shift: 10, było 2 i 20), Tab między liniami i przeciąganie myszą 1:1.
+
+- **`js/exif.js`** (czyste): odczyt nagłówka JPEG i `photoWarnings`. Lokalizacji nie czyta.
+- **`desk: true`** w `cornersScreen` i `linesScreen` daje układ na komputer; `onDisk` w ekranach zdjęcia daje wczytanie z pliku; `checkPhotoScreen` to ostrzeżenie; `recount` w `cutsScreen` to pole wysokości w raporcie.
+- **Dziś program nie czyta ogniskowej ze zdjęcia**, tylko zakłada 26 mm (`FOCAL` w `js/homography.js`). Brak tych danych świadczy więc na razie tylko o tym, że plik nie jest oryginałem.
+
+**Do podpięcia po zgodzie:** `desk` z `matchMedia('(min-width: 60rem) and (pointer: fine)')`; plik z dysku → `readPhotoFacts` → ostrzeżenie → rogi; `recount` z `typedHeightMm`, pamiętana przy powrocie do linii; ostrzeżenia w raporcie (`report.warnings`); wersja 1.18, regresja `s1`–`s11.mjs` i nowy scenariusz całej ścieżki.
+
+**Sprawdzone:** testy Node; w Firefoksie na atrapie `shotspc.mjs` (układ przy 1920 × 1080, 1440 × 900, 1280 × 720 i 1024 × 700, klawisze, mysz, raport, XSS) i regresja `s1`–`s9`, `s11`, `shots5a`, `shots5c`. `s10` pominięty, bo dotyczy tylko `index.html`, który się nie zmienił.
+**Niesprawdzone:** prawdziwe zdjęcia z telefonu (EXIF tylko zmyślony), zwykłe okno przeglądarki: Tab między uchwytami rogów i przejście z linii do przycisków. Firefox bez okna źle przenosi fokus nawet na pustej stronie.
+
+**Narzędzia (lokalne):** `node tmp/atrapa/shotspc.mjs shots|sizes|keys` (części można puszczać równolegle z różnymi `PORT` i `BIDI_PORT`), `node tmp/round-spines.mjs <kopia>` (serie z podejrzanie równą grubością), `node tmp/focal-sim.mjs` (wpływ ogniskowej i przycięcia).
+
 ## Propozycje
 
 - **Szacowanie grzbietu (po zebraniu stron w etapie 4b):** pary (zmierzona grubość, liczba stron) dają mm na stronę, osobno dla wydawcy.
@@ -628,4 +644,8 @@ Decyzje techniczne:
 | `13b4b0c` | 19.12.2026 | Wyniki testów 5b, 5b zamknięty |
 | `6313399` | 19.12.2026 | 5c: rząd tomów, linie podziału, raport pomiarów (`js/row.js`), niepodpięte |
 | `5abf701` | 19.12.2026 | 5c: ekrany rzędu (`js/rowview.js`), niepodpięte |
-| (ten commit) | 19.12.2026 | 5c: źródło pomiaru, wariant z regału, podpięcie, v1.17, dokumenty |
+| `4a6eb3b` | 19.12.2026 | 5c: źródło pomiaru, wariant z regału, podpięcie, v1.17, dokumenty |
+| `9017885` | 26.12.2026 | Pierwszy rząd z testów 5c, propozycje do 5d |
+| `6242850` | 26.12.2026 | Rozpoznawanie zdjęcia, które nie jest oryginałem (`js/exif.js`), wpisana wysokość w raporcie, niepodpięte |
+| `f5165f0` | 26.12.2026 | Ekrany rogów i linii na komputer, wczytanie z pliku, niepodpięte |
+| (ten commit) | 26.12.2026 | Dokumenty: ekrany na komputer czekają na ocenę |

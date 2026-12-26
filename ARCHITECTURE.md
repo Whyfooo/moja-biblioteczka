@@ -1,6 +1,6 @@
 # Architektura: Moja Biblioteczka
 
-Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
+Stan na 26.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą commita `83b5576`.
 
 ## Struktura plików
 
@@ -40,6 +40,7 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/homography.js`, `js/spine.js` | Czyste: geometria prostokąta na zdjęciu (proporcje, przechył); rogi startowe i sprawdzenie grzbietu (`planSpine`). |
 | `js/row.js` | Czyste: zdjęcie rzędu. Wybór tomów, linie podziału, cięcie (`planRow`), raport pomiarów trybu próbnego (`rowReport`). |
 | `js/rowview.js`, `js/rowflow.js`, `js/rowdata.js` | Zdjęcie rzędu: ekrany, przebieg od serii do kolejki, odczyt wszystkich tomów. Ładowane dynamicznie ze `scan.html`. |
+| `js/exif.js` | Czyste: czy plik z dysku jest oryginałem z aparatu (`readPhotoFacts`, `photoWarnings`). Jeszcze niepodpięte. |
 | `js/warp.js` | Canvas: otwarcie zdjęcia w pełnym rozmiarze, obrót, prostowanie, zapis WebP. |
 | `js/imageurl.js` | Czyste: jedyne miejsce, które uznaje adres z repo obrazów (`safeSpineUrl`, `ownImageUrl`) i tworzy adres zapasowy. |
 | `js/queueflow.js` | Czyste: reguły kolejki zdjęć, decyzja o zapisie do tomu (`planImage`), teksty błędów wysyłki. |
@@ -48,7 +49,7 @@ Stan na 19.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/imagesave.js` | Firestore obrazów: odczyt tomu, transakcja paczki, usunięcie zdjęcia i wersje próbne. |
 | `js/imageview.js`, `js/imageflow.js` | Ekrany zdjęć i kolejki; przebieg od zdjęcia do kolejki, panel kolejki. |
 | `js/serverdata.js` | Odczyty, od których zależy zapis: zawsze z serwera, bez sieci kończą się błędem. |
-| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `shelfheight.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, obrazy (`homography`, `spine`, `row`, `imageurl`, `queueflow`, `imagesender`), skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
+| `test/` | Testy `node:test` (`npm test`): `common.test.mjs`, `schema.test.mjs`, `docversion.test.mjs`, `inputs.test.mjs`, `migration.test.mjs`, `volumes.test.mjs`, `shelves.test.mjs`, `shelfheight.test.mjs`, `orphans.test.mjs`, `backups.test.mjs`, `diff.test.mjs`, obrazy (`homography`, `spine`, `row`, `exif`, `imageurl`, `queueflow`, `imagesender`), skaner (`scanflow`, `openlibrary`, `seriesmatch`, `scandoc`, `photo`, `scanapi`, `seriespick`, `seriesrank`, `complete`, `serieslist`, `barcode`, `codearea`, `previewdiag`) i strażnik wzorców w HTML `pages.test.mjs`. |
 | `covers/` | Okładki `<seria>_<tom>.webp` (kilka `.jpg`, jedna `.WEBP`). Kod się do nich nie odwołuje. Wskazują na nie pełne URL-e w `volumes.coverUrl`. |
 | `scripts/backup.mjs` | Kopia `series` i `volumes` do `backups/backup-RRRR-MM-DD-GGMM.json` (web SDK, publiczny odczyt, weryfikacja przez `count()`). |
 | `scripts/cleanup-orphans.mjs` | Lista tomów bez serii, z `--apply` usuwanie. Czysta logika w `scripts/lib/orphans.mjs`. |

@@ -216,6 +216,41 @@ Gdy token wycieknie: usuń go na GitHubie i powtórz kroki 5–7.
 - Cały rząd idzie do kolejki jako jedna paczka, czyli jeden commit.
 - Tomy bez grubości i tomy różnej wysokości robi się pojedynczo. 616 tomów to ok. 100–130 zdjęć.
 
+### 5c na komputerze (polecenie z 26.12.2026, planowane v1.18)
+
+Zdjęcie robi telefon, a rogi i linie można ustawić na komputerze. Kolejka, wysyłka, zapis i tryb próbny bez zmian. Kolejne wersje przesuwają się o jedną: 5d to v1.19, 5e to v1.20.
+
+- **Plik zamiast aparatu:** na komputerze jedyny przycisk, na telefonie link „Wczytaj zdjęcie z pliku”.
+- **Układ:** zdjęcie na wysokość okna, obok lupa widoczna cały czas, 1 piksel zdjęcia = 4 punkty ekranu.
+- **Klawisze:** strzałki o 1 piksel zdjęcia, z Shift o 10; Tab następny róg lub linia; Enter zatwierdza linię. Zdjęcia większe niż 4096 px są przy otwarciu zmniejszane, więc tam „piksel” dotyczy zmniejszonej kopii.
+- **Raport:** gdy serii brakuje wysokości z linijki, pole „Wysokość serii z linijki” liczy grubości i szerokość rzędu od razu. Nic nie zapisuje, a skopiowany tekst mówi, że wysokość wpisano w raporcie.
+
+**Jak rozpoznaję, że plik nie jest oryginałem** (tylko pliki z dysku, tylko ostrzeżenie):
+
+| Sygnał | Ostrzeżenie |
+|---|---|
+| w EXIF nie ma żadnej ogniskowej | brakuje danych o ogniskowej |
+| proporcje pliku inne niż zapisane przez aparat w EXIF | wygląda na przycięte |
+| proporcje inne niż 4:3, 3:2 i 16:9 | wygląda na przycięte |
+| te same proporcje, inny rozmiar niż w EXIF | zmniejszone albo przycięte z zachowaniem proporcji |
+| w EXIF nazwa znanego programu do zdjęć | zapisane programem do zdjęć |
+
+Nie wykryję przycięcia do tych samych proporcji w programie, który poprawia też EXIF.
+
+**Ile to szkodzi (symulacja rzędu 187 × 209 mm).** Przy zdjęciu na wprost nic. Przy pochyleniu:
+
+| Przyczyna | 5° | 15° |
+|---|---|---|
+| ogniskowa 24 lub 28 mm zamiast zakładanych 26 mm | 0,1% | 0,6% |
+| zdjęcie szerokokątne (13 mm) | 1,1% | ok. 9% |
+| zoom 2× (52 mm) | 0,3% | 2,6% |
+| przycięte 10% z góry | 0,6% | 2,1% |
+
+**Pytania do właściciela:**
+1. Czy układ z podglądów `tmp/obrazy/pc-*.png` pasuje?
+2. Czy liczyć proporcje z prawdziwej ogniskowej z EXIF, a 26 mm zakładać tylko, gdy jej nie ma? Rekomendacja: tak.
+3. Zdjęcie użyte mimo ostrzeżenia: zapisywać sam obraz, bez `spineRatio`? Rekomendacja: tak. Bez decyzji zapis zostaje jak dziś.
+
 ## 5d: wysokości i kontrola pomiarów
 
 **Zaufanie: `manual` > `photo` > `bn`.** Automat nigdy nie zmienia `manual`. BN podaje pełne centymetry, prawdopodobnie w górę, więc może zawyżać prawie o 1 cm.
