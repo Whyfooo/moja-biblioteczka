@@ -30,11 +30,11 @@ export function turnCorners([topLeft, topRight, bottomRight, bottomLeft], photoH
 
 /**
  * Checks the corners. Returns { error } with a message for the owner, or { ratio, width, height }: the measured proportions and the size
- * of the straightened picture.
+ * of the straightened picture. `focal35` see measure.
  */
-export function planSpine(corners, photoWidth, photoHeight) {
+export function planSpine(corners, photoWidth, photoHeight, focal35) {
   if (!isValidQuad(corners)) return { error: 'Rogi są w złej kolejności albo za blisko siebie. Ustaw je na rogach grzbietu.' };
-  const { ratio, tilt } = measure(corners, photoWidth, photoHeight);
+  const { ratio, tilt } = measure(corners, photoWidth, photoHeight, focal35);
   if (tilt > MAX_TILT) return { error: `Zdjęcie jest zrobione pod kątem ok. ${Math.round(tilt)}°. Zrób nowe, prosto z góry.` };
   if (ratio < 1) return { error: 'Grzbiet leży na boku. Obróć zdjęcie, żeby góra tomu była na górze.' };
   if (ratio > 60) return { error: 'Zaznaczony kształt jest za wąski na grzbiet. Popraw rogi.' };

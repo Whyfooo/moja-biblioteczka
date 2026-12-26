@@ -126,10 +126,10 @@ export function keepLines(lines, widths, before, after) {
 // ---- CUTTING ----
 const round3 = value => Math.round(value * 1000) / 1000;
 
-/** Checks the four corners of the whole row. Returns { error } with a message for the owner, or { ratio }: height / width of the row. */
-export function measureRow(corners, photoWidth, photoHeight) {
+/** Checks the four corners of the whole row. Returns { error } with a message for the owner, or { ratio }: height / width of the row. `focal35` see measure. */
+export function measureRow(corners, photoWidth, photoHeight, focal35) {
   if (!isValidQuad(corners)) return { error: 'Rogi są w złej kolejności albo za blisko siebie. Ustaw je na rogach całego rzędu.' };
-  const { ratio, tilt } = measure(corners, photoWidth, photoHeight);
+  const { ratio, tilt } = measure(corners, photoWidth, photoHeight, focal35);
   if (tilt > MAX_TILT) return { error: `Zdjęcie jest zrobione pod kątem ok. ${Math.round(tilt)}°. Zrób nowe, z telefonem równolegle do grzbietów.` };
   return { ratio };
 }
@@ -139,8 +139,8 @@ export function measureRow(corners, photoWidth, photoHeight) {
  * the picture. `isMeasured`: both sides of the spine were placed by hand (the edge of the row counts). Only then may `ratio` be stored:
  * otherwise it repeats the thickness from the database, and checking the thickness with it would prove nothing.
  */
-export function planRow(corners, lines, photoWidth, photoHeight) {
-  const row = measureRow(corners, photoWidth, photoHeight);
+export function planRow(corners, lines, photoWidth, photoHeight, focal35) {
+  const row = measureRow(corners, photoWidth, photoHeight, focal35);
   if (row.error) return row;
   const edges = [{ at: 0, state: 'moved' }, ...lines, { at: 1, state: 'moved' }];
   const spines = edges.slice(1).map((right, i) => {
@@ -160,30 +160,34 @@ export function planRow(corners, lines, photoWidth, photoHeight) {
 /** How the row was photographed: lying on a table, or standing on the shelf. A side may then be a seam with the next volume, not an edge. */
 export const FLAT = { variant: 'flat', seamLeft: false, seamRight: false };
 
+/** What the thickness in the database means: the place on the shelf, or the flat part of the spine measured with a ruler, or a guess (no field). */
+const basisOf = volume => (volume.spineMmBasis === 'shelf' ? 'shelf' : 'spine');
+
 /**
- * Compares the photo with the ruler. Nothing of it is stored. `volumes` and `spines` (planRow) go in the same order, `seriesVolumes` are all
+ * Compares the photo with the database. Nothing of it is stored. `volumes` and `spines` (planRow) go in the same order, `seriesVolumes` are all
  * volumes of the series: one of them measured with a ruler is enough to know the height. `typedHeightMm` is a height typed into the report, used only
- * when the database has none from a ruler. `setup`: see FLAT.
- * Returns { setup, heightMm, isTyped (the height is the typed one), rows: [{ volNumber, ratio, place, isMeasured, photoMm, rulerMm, diffMm }], inner, seam, edge, confirmed, refined,
- * whole, photoHeightMm }. What cannot be counted is null.
+ * when the database has none from a ruler. `typedWidthMm` is the width of the pressed row from a tape measure, only to compare. `setup`: see FLAT.
+ * Returns { setup, heightMm, isTyped (the height is the typed one), rows: [{ volNumber, ratio, place, isMeasured, photoMm, storedMm, basis, diffMm }],
+ * inner, seam, edge, confirmed, refined, whole, tape, photoHeightMm }. What cannot be counted is null.
+ * `storedMm` is the thickness from the database, `basis` says what it measures: 'shelf' or 'spine', see basisOf.
  * `place`: 'inner' = between two lines, 'edge' = at the outer edge of the row, 'seam' = at a side of the row that is a seam with the next volume.
  * `inner`, `seam`, `edge`: { count, diffMm }, the mean difference of volumes with both lines placed by hand. `confirmed`: the same for the others,
  * with a line that the owner only confirmed. Such a line stands where the thickness from the database put it, so this difference is small even
  * when the line is wrong. `refined` is the honest test of confirming: { count, meanMm, maxMm }, how far lines were moved after "it fits".
- * `whole`: { photoMm, rulerMm, diffMm } of the row, which needs no lines. `photoHeightMm`: the height that the inner volumes give, counted like
- * in stage 5d.
+ * `whole`: { photoMm, storedMm, diffMm } of the row, which needs no lines. `tape`: { mm, diffMm, percent }, the photo compared with the tape measure,
+ * null when nothing was typed. `photoHeightMm`: the height that the inner volumes would have with the thickness from the database.
  */
-export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spines, lines = [], setup = FLAT, typedHeightMm = null }) {
-  const storedMm = rulerHeight(series) ?? seriesVolumes.map(rulerHeight).find(Boolean) ?? null, heightMm = storedMm ?? typedHeightMm;
+export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spines, lines = [], setup = FLAT, typedHeightMm = null, typedWidthMm = null }) {
+  const measuredMm = rulerHeight(series) ?? seriesVolumes.map(rulerHeight).find(Boolean) ?? null, heightMm = measuredMm ?? typedHeightMm;
   const placeOf = i => {
     const sides = [...(i === 0 ? [setup.seamLeft] : []), ...(i === volumes.length - 1 ? [setup.seamRight] : [])];
     return !sides.length ? 'inner' : sides.every(Boolean) ? 'seam' : 'edge';
   };
   const rows = volumes.map((volume, i) => {
-    const spine = spines[i], rulerMm = volume.sources?.spineMm === 'manual' ? volume.spineMm : null, photoMm = heightMm && heightMm / spine.ratio;
+    const spine = spines[i], storedMm = volume.spineMm ?? null, photoMm = heightMm && heightMm / spine.ratio;
     return {
       volNumber: volume.volNumber, ratio: spine.ratio, place: placeOf(i), isMeasured: spine.isMeasured,
-      photoMm, rulerMm, diffMm: photoMm !== null && rulerMm !== null ? photoMm - rulerMm : null,
+      photoMm, storedMm, basis: basisOf(volume), diffMm: photoMm !== null && storedMm !== null ? photoMm - storedMm : null,
     };
   });
   const group = belongs => {
@@ -191,13 +195,14 @@ export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spi
     return { count: differences.length, diffMm: mean(differences) };
   };
   const at = place => group(r => r.isMeasured && r.place === place);
-  const usable = rows.filter(r => r.place === 'inner' && r.isMeasured && r.rulerMm !== null);
-  const rulerMm = rows.every(r => r.rulerMm !== null) ? sum(rows.map(r => r.rulerMm)) : null, photoMm = heightMm && heightMm / ratio;
+  const usable = rows.filter(r => r.place === 'inner' && r.isMeasured && r.storedMm !== null);
+  const storedMm = rows.every(r => r.storedMm !== null) ? sum(rows.map(r => r.storedMm)) : null, photoMm = heightMm && heightMm / ratio;
   const shifts = photoMm === null ? [] : lines.filter(l => 'fittedAt' in l).map(l => Math.abs(l.at - l.fittedAt) * photoMm);
   return {
-    setup, heightMm, isTyped: storedMm === null && heightMm !== null, rows, inner: at('inner'), seam: at('seam'), edge: at('edge'), confirmed: group(r => !r.isMeasured),
+    setup, heightMm, isTyped: measuredMm === null && heightMm !== null, rows, inner: at('inner'), seam: at('seam'), edge: at('edge'), confirmed: group(r => !r.isMeasured),
     refined: { count: shifts.length, meanMm: mean(shifts), maxMm: shifts.length ? Math.max(...shifts) : null },
-    whole: { photoMm, rulerMm, diffMm: photoMm !== null && rulerMm !== null ? photoMm - rulerMm : null },
-    photoHeightMm: usable.length ? sum(usable.map(r => r.rulerMm)) / sum(usable.map(r => 1 / r.ratio)) : null,
+    whole: { photoMm, storedMm, diffMm: photoMm !== null && storedMm !== null ? photoMm - storedMm : null },
+    tape: typedWidthMm === null ? null : { mm: typedWidthMm, diffMm: photoMm && photoMm - typedWidthMm, percent: photoMm && (photoMm / typedWidthMm - 1) * 100 },
+    photoHeightMm: usable.length ? sum(usable.map(r => r.storedMm)) / sum(usable.map(r => 1 / r.ratio)) : null,
   };
 }

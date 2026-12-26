@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFormatMm, parseIsbn, parsePages, parseSpineMm } from '../js/inputs.js';
+import { parseFormatMm, parseIsbn, parsePages, parseRowMm, parseSpineMm } from '../js/inputs.js';
 
 const cases = (parse, valid, invalid) => {
   for (const [text, value] of valid) assert.equal(parse(text), value, text);
@@ -15,6 +15,10 @@ test('parseSpineMm: fractions with a dot or a comma, 1 to 99', () => {
 
 test('parseFormatMm: rejects centimetres typed by mistake', () => {
   cases(parseFormatMm, [['190', 190], ['128,5', 128.5]], ['19', '49.9', '501', '1900', 'x']);
+});
+
+test('parseRowMm: a row of volumes', () => {
+  cases(parseRowMm, [['185', 185], ['5', 5], ['320,5', 320.5], ['999', 999]], ['4', '1000', '18,55', '185 mm']);
 });
 
 test('parsePages', () => {

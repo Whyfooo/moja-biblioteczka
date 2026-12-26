@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidQuad, measure, project, squareToQuad } from '../js/homography.js';
+import { isValidQuad, measure, project, squareToQuad, usableFocal } from '../js/homography.js';
 
 const near = (actual, expected, tolerance, message) => assert.ok(Math.abs(actual - expected) <= tolerance, `${message ?? ''} ${actual} != ${expected}`);
 const P = (x, y) => ({ x, y });
@@ -58,6 +58,18 @@ test('measure: thick and wide shapes use the whole perspective', () => {
   for (const [w, h] of [[50, 190], [130, 190], [190, 130]]) for (const angles of [{ x: 12 }, { y: 12 }, { x: 9, y: -9 }]) {
     near(measure(photograph({ w, h, far: 320, ...angles }), 3000, 4000).ratio, h / w, h / w * 0.01, JSON.stringify(angles));
   }
+});
+
+test('measure: the real focal length of the photo corrects a tilted one, a missing or impossible one means 26 mm', () => {
+  const ratio = 190 / 130, off = (corners, focal35) => Math.abs(measure(corners, 3000, 4000, focal35).ratio / ratio - 1);
+  for (const focal35 of [13, 23, 52, 77]) {
+    const corners = photograph({ w: 130, h: 190, far: 320, x: 12, focal: focal35 / 43.27 });
+    assert.ok(off(corners, focal35) < 0.002, `${focal35} mm: ${off(corners, focal35)}`);
+    assert.ok(off(corners, focal35) < off(corners), `${focal35} mm is better than the assumed one`);
+  }
+  const corners = photograph({ w: 130, h: 190, far: 320, x: 12 }), assumed = measure(corners, 3000, 4000).ratio;
+  for (const focal35 of [null, undefined, 0, 5, 1200, NaN]) assert.equal(measure(corners, 3000, 4000, focal35).ratio, assumed, String(focal35));
+  assert.deepEqual([usableFocal(23), usableFocal(null), usableFocal(1200)], [23, null, null]);
 });
 
 test('measure: a corner misplaced by 3 pixels changes a thin spine by no more than its share of the width', () => {

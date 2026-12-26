@@ -1,5 +1,6 @@
 // From choosing a series to the queue: one photo of a whole row of volumes. Screens: js/rowview.js, rules: js/row.js.
 import { fetchStoredVolumes } from './completesave.js';
+import { hasDeskLayout, isComputer } from './device.js';
 import { cornersScreen, failScreen, waitScreen } from './imageview.js';
 import { storedImage } from './queueflow.js';
 import { FLAT, keepLines, measureRow, planRow, rowCandidates, rowReport, seriesToDo, startLines } from './row.js';
@@ -8,7 +9,7 @@ import { cutsScreen, linesScreen, rowPhotoScreen, rowSeriesScreen } from './rowv
 import { ScanError } from './scanflow.js';
 import { startCorners, turnCorners } from './spine.js';
 import { volumesWord } from './volumes.js';
-import { openPhoto, straighten, toWebp, turnPhoto } from './warp.js';
+import { straighten, toWebp, turnPhoto } from './warp.js';
 
 const KIND = 'spine';
 /** Limit of the Worker. */
@@ -17,6 +18,7 @@ const MAX_BYTES = 150 * 1024;
 /** `images`: js/imageflow.js, its queue is shared. `loadSeries()` and `searchSeries(series, text)` come from the scanner. */
 export function createRowFlow({ images, show, withTimeout, isTrial, loadSeries, searchSeries }) {
   let variant = FLAT.variant; // the owner photographs many rows the same way
+  const typed = new Map(); // what was typed into reports, for the next photo of the same row: series ID -> height, IDs of the volumes -> width
 
   /** Runs `read` behind a waiting screen, then `next(result)`. An error is shown with a way to repeat it. */
   async function load(text, read, next, onBack) {
@@ -47,15 +49,16 @@ export function createRowFlow({ images, show, withTimeout, isTrial, loadSeries, 
       const { ready, single } = rowCandidates(series, seriesVolumes, waiting);
       const isDone = !ready.length && !single.length;
       const askForPhoto = ({ picked, setup = { ...FLAT, variant, seamLeft: true, seamRight: true }, why = note } = {}) => {
+        const take = isFromDisk => (file, volumes, chosenSetup) => {
+          variant = chosenSetup.variant;
+          openRow({ series, seriesVolumes, volumes, setup: chosenSetup, again, retake: text => askForPhoto({ picked: volumes, setup: chosenSetup, why: text ? { text, isError: true } : null }) }, file, isFromDisk);
+        };
         const screen = rowPhotoScreen({
           series, ready, single, seriesVolumes, picked, setup,
           note: why ?? (isDone ? { text: 'Wszystkie tomy tej serii mają już zdjęcia.' } : null),
           queue: images.panel(() => askForPhoto({ picked, setup, why })), onBack: () => open(onExit),
           onSingle: volume => images.takeSpine({ volumeId: volume.id, onBack: () => again(null), onQueued: ({ label }) => again({ text: `W kolejce: ${label}.` }) }),
-          onFile: (file, volumes, chosenSetup) => {
-            variant = chosenSetup.variant;
-            openRow({ series, seriesVolumes, volumes, setup: chosenSetup, again, retake: text => askForPhoto({ picked: volumes, setup: chosenSetup, why: text ? { text, isError: true } : null }) }, file);
-          },
+          desk: isComputer(), onFile: take(false), onDisk: take(true),
         });
         show(screen.element);
       };
@@ -63,17 +66,13 @@ export function createRowFlow({ images, show, withTimeout, isTrial, loadSeries, 
     }, () => open(onExit));
   }
 
-  /** `row`: { series, seriesVolumes, volumes, setup, again(note), retake(errorText) }. */
-  async function openRow(row, file) {
-    const { series, volumes, retake } = row;
-    const signal = show(waitScreen({ text: 'Otwieram zdjęcie…', onBack: () => retake() }));
-    try {
-      const photo = await openPhoto(file);
-      const spineMm = volumes.reduce((total, v) => total + v.spineMm, 0);
-      if (!signal.aborted) placeCorners(row, photo, startCorners(photo.width, photo.height, { spineMm, heightMm: series.heightMm }), null);
-    } catch (error) {
-      if (!signal.aborted) retake(error instanceof ScanError ? error.message : new ScanError('photo').message);
-    }
+  /** `row`: { series, seriesVolumes, volumes, setup, again(note), retake(errorText) }. With an open photo also `focal35` and `warnings` of the file. */
+  function openRow(row, file, isFromDisk) {
+    const { series, volumes, retake } = row, spineMm = volumes.reduce((total, v) => total + v.spineMm, 0);
+    images.openFile({
+      file, isFromDisk, onBack: retake,
+      onReady: ({ photo, ...about }) => placeCorners({ ...row, ...about }, photo, startCorners(photo.width, photo.height, { spineMm, heightMm: series.heightMm }), null),
+    });
   }
 
   /** `placed`: { corners, lines } when the lines were already placed over other corners, or null. */
@@ -82,9 +81,9 @@ export function createRowFlow({ images, show, withTimeout, isTrial, loadSeries, 
     const { seamLeft, seamRight } = setup;
     const sides = [seamLeft && `Lewa krawędź to styk przed tomem ${volumes[0].volNumber}.`, seamRight && `Prawa krawędź to styk za tomem ${volumes[last].volNumber}.`].filter(Boolean);
     show(cornersScreen({
-      series, volume: volumes[0], photo, corners, onBack: () => row.retake(),
+      series, volume: volumes[0], photo, corners, desk: hasDeskLayout(), onBack: () => row.retake(),
       hint: [`${series.name}, tomy ${volumes[0].volNumber}–${volumes[last].volNumber}. Ustaw rogi na krawędziach całego rzędu.`, ...sides].join(' '),
-      check: current => measureRow(current, photo.width, photo.height).error ?? null,
+      check: current => measureRow(current, photo.width, photo.height, row.focal35).error ?? null,
       onTurn: current => placeCorners(row, turnPhoto(photo), turnCorners(current, photo.height), null),
       onNext: current => {
         const isSame = placed && JSON.stringify(placed.corners) === JSON.stringify(current);
@@ -95,9 +94,9 @@ export function createRowFlow({ images, show, withTimeout, isTrial, loadSeries, 
 
   function placeLines(row, photo, corners, lines) {
     const screen = linesScreen({
-      series: row.series, volumes: row.volumes, photo, corners, lines, onBack: current => placeCorners(row, photo, corners, { corners, lines: current }),
+      series: row.series, volumes: row.volumes, photo, corners, lines, desk: hasDeskLayout(), onBack: current => placeCorners(row, photo, corners, { corners, lines: current }),
       onNext: async current => {
-        const plan = planRow(corners, current, photo.width, photo.height);
+        const plan = planRow(corners, current, photo.width, photo.height, row.focal35);
         if (plan.error) { screen.setMessage(plan.error, true); return; }
         screen.setBusy(true);
         screen.setMessage('Wycinam…');
@@ -119,10 +118,16 @@ export function createRowFlow({ images, show, withTimeout, isTrial, loadSeries, 
     const signal = show(screen.element);
   }
 
-  function checkCuts({ series, seriesVolumes, volumes, setup, again }, plan, blobs, lines, onBack) {
-    const cuts = plan.spines.map(({ ratio, isMeasured }, i) => ({ src: URL.createObjectURL(blobs[i]), ratio, isMeasured }));
+  function checkCuts({ series, seriesVolumes, volumes, setup, focal35, warnings, again }, plan, blobs, lines, onBack) {
+    const isOriginal = !warnings.length;
+    const cuts = plan.spines.map(({ ratio, isMeasured }, i) => ({ src: URL.createObjectURL(blobs[i]), ratio, isMeasured: isMeasured && isOriginal }));
+    const rowKey = volumes.map(v => v.id).join();
+    const report = () => ({
+      ...rowReport({ series, volumes, seriesVolumes, lines, setup, ...plan, typedHeightMm: typed.get(series.id), typedWidthMm: typed.get(rowKey) }), focal35, warnings,
+    });
     const screen = cutsScreen({
-      series, volumes, cuts, onBack, report: isTrial ? rowReport({ series, volumes, seriesVolumes, lines, setup, ...plan }) : null,
+      series, volumes, cuts, isOriginal, onBack, report: isTrial ? report() : null,
+      recount: ({ heightMm, widthMm }) => { typed.set(series.id, heightMm).set(rowKey, widthMm); return report(); },
       onQueue: async chosen => {
         const rowId = crypto.randomUUID(), addedAt = Date.now();
         screen.setBusy(true);

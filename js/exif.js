@@ -62,6 +62,11 @@ export function readPhotoFacts(buffer) {
   return facts;
 }
 
+/** The header is at the beginning. 1 MiB is enough also for photos with several previews inside. */
+const HEADER_BYTES = 1024 * 1024;
+/** The same for a File or a Blob. */
+export const factsOfFile = async file => readPhotoFacts(await file.slice(0, HEADER_BYTES).arrayBuffer());
+
 /** Proportions that phones and cameras save. Square and very long pictures are cut by the camera app, so they count as cropped. */
 const CAMERA_SHAPES = [4 / 3, 3 / 2, 16 / 9];
 /** 4080 x 3072 and 4640 x 3472 are sold as 4:3. */

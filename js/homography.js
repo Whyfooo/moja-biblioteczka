@@ -38,8 +38,13 @@ export function unproject([a, b, c, d, e, f, g, h], { x, y }) {
   return { u: ((x - c) * m11 - m01 * (y - f)) / det, v: (m00 * (y - f) - (x - c) * m10) / det };
 }
 
-/** Focal length of a typical main camera of a phone (26 mm equivalent), in parts of the diagonal of the photo. */
+/** Focal length of a typical main camera of a phone (26 mm equivalent), in parts of the diagonal of the photo. Used when the photo does not say. */
 const FOCAL = 0.6;
+/** Diagonal of the 35 mm film in mm: an equivalent focal length is given for it. */
+const FILM_DIAGONAL = 43.27;
+/** The focal length from EXIF (js/exif.js) when it can be true, null otherwise. No lens for photos of books lies outside this range. */
+export const usableFocal = focal35 => (focal35 >= 10 && focal35 <= 300 ? focal35 : null);
+const focalPart = focal35 => (usableFocal(focal35) ? focal35 / FILM_DIAGONAL : FOCAL);
 /** Above this ratio of the sides a turn around the long axis cannot be told from a slightly misplaced corner. */
 const NARROW = 4;
 
@@ -47,10 +52,11 @@ const DEGREES = 180 / Math.PI;
 
 /**
  * Real proportions of the rectangle: { ratio: height / width, tilt: degrees between the camera and a straight view }.
- * The photo must not be cropped, because the middle of the picture is taken as the axis of the camera.
+ * The photo must not be cropped, because the middle of the picture is taken as the axis of the camera. `focal35`: the focal length written in the
+ * photo as the 35 mm equivalent, null = unknown. It matters only for a tilted photo.
  */
-export function measure(corners, photoWidth, photoHeight) {
-  const focal = FOCAL * Math.hypot(photoWidth, photoHeight);
+export function measure(corners, photoWidth, photoHeight, focal35 = null) {
+  const focal = focalPart(focal35) * Math.hypot(photoWidth, photoHeight);
   const [p0, p1, p2, p3] = corners.map(({ x, y }) => ({ x: (x - photoWidth / 2) / focal, y: (y - photoHeight / 2) / focal }));
   const top = distance(p0, p1), bottom = distance(p3, p2), left = distance(p0, p3), right = distance(p1, p2);
   const rough = (left + right) / (top + bottom);

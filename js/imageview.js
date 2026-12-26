@@ -63,7 +63,7 @@ export const checkPhotoScreen = ({ src, warnings, onUse, onOther }) => screen('S
   h('p', { class: 'note' }, 'Ten plik nie wygląda na oryginał z aparatu.'),
   h('img', { class: 'thumb', src, alt: 'Wczytane zdjęcie' }),
   h('ul', { class: 'warnings warnings-list', role: 'alert' }, ...warnings.map(w => h('li', {}, w.text))),
-  h('p', { class: 'note' }, 'Jeśli zdjęcie jest zrobione prosto z góry, wynik i tak będzie dobry. Przy zdjęciu pod kątem grubość może się mylić o kilka procent.'),
+  h('p', { class: 'note' }, 'Z takiego pliku nie da się pewnie zmierzyć grubości. ', h('strong', {}, '„Użyj mimo to” zapisze sam obraz, bez pomiaru grubości (bez spineRatio).'), ' Do pomiaru wybierz oryginał z telefonu.'),
   actions(button('Użyj mimo to', onUse), button('Wybierz inne', onOther, 'btn-main')));
 
 /**
@@ -259,8 +259,10 @@ export function cornersScreen({ series, volume, photo, corners: start, hint, des
 }
 
 // ---- BEFORE AND AFTER ----
-/** `before` is the address of the current picture or null, `after` the new one. `planned` (trial mode) is shown as text. Returns { element, setBusy, setMessage }. */
-export function compareScreen({ series, volume, before, after, ratio, bytes, planned, onFix, onQueue }) {
+export const IMAGE_ONLY = 'Zapiszę sam obraz, bez pomiaru grubości (bez spineRatio), bo plik nie wygląda na oryginał z aparatu.';
+/** `before` is the address of the current picture or null, `after` the new one. `planned` (trial mode) is shown as text. `isMeasured`: false when only the
+ * picture will be stored, because the file is not an original. Returns { element, setBusy, setMessage }. */
+export function compareScreen({ series, volume, before, after, ratio, bytes, isMeasured = true, planned, onFix, onQueue }) {
   const side = (title, book) => h('figure', {}, book, h('figcaption', {}, title));
   const message = messageLine();
   const element = screen(before ? 'Podmienić zdjęcie?' : 'Sprawdź grzbiet',
@@ -269,6 +271,7 @@ export function compareScreen({ series, volume, before, after, ratio, bytes, pla
       side('było', bookSpine({ src: before, series, volume, alt: 'Obecny grzbiet', ratio })),
       side('będzie', bookSpine({ src: after, series, volume, alt: 'Nowy grzbiet', ratio }))),
     h('p', { class: 'note' }, `Plik ${Math.max(1, Math.round(bytes / 1024))} KB. Napisy mają być proste, a brzegi bez tła.`),
+    !isMeasured && h('p', { class: 'note note-error' }, IMAGE_ONLY),
     planned && h('pre', {}, JSON.stringify(planned, null, 2)),
     actions(message, button('Popraw rogi', onFix), button(before ? 'Podmień' : 'Do kolejki', onQueue, 'btn-main')));
   return controls(element, message);

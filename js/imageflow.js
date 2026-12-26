@@ -1,10 +1,13 @@
 // Pictures in scan.html: from a photo of a spine to the queue, and the panel of the queue. Screens: js/imageview.js, sending: js/imagesender.js.
+import { hasDeskLayout, isComputer } from './device.js';
+import { factsOfFile, photoWarnings } from './exif.js';
+import { usableFocal } from './homography.js';
 import { askToPersist, createQueue, createTrialQueue, isPersistent } from './imagequeue.js';
 import { previewImages, previewRemoval, fetchVolume, removeImage, storeImages } from './imagesave.js';
 import { createSender } from './imagesender.js';
 import { ACTIONS_URL, safeSpineUrl, spareUrl } from './imageurl.js';
 import {
-  compareScreen, conflictsScreen, cornersScreen, failScreen, queuePanel, queuedScreen, spinePhotoScreen, waitScreen,
+  checkPhotoScreen, compareScreen, conflictsScreen, cornersScreen, failScreen, queuePanel, queuedScreen, spinePhotoScreen, waitScreen,
 } from './imageview.js';
 import { removeErrorMessage, storedImage, summary } from './queueflow.js';
 import { ScanError } from './scanflow.js';
@@ -99,6 +102,28 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
     if (!isTrial && !persistent) askToPersist().then(isAgreed => { persistent = isAgreed; render(); }); // the browser may ask, so do not wait
   }
 
+  // ---- PHOTO FILE ----
+  /**
+   * Opens a photo behind a waiting screen. A file from the disk that does not look like an original waits for the owner's decision.
+   * `onReady({ photo, focal35, warnings })`: `photo` is a canvas, `focal35` is null when the file does not say. With any `warnings` only the picture may be stored, no measurement.
+   * `onBack(errorText)`: another photo is needed; no text when the owner chose so.
+   */
+  async function openFile({ file, isFromDisk, onReady, onBack }) {
+    const signal = show(waitScreen({ text: 'Otwieram zdjęcie…', onBack: () => onBack() }));
+    let photo, facts;
+    try {
+      [photo, facts] = await Promise.all([openPhoto(file), factsOfFile(file)]);
+    } catch (error) {
+      if (!signal.aborted) onBack(error instanceof ScanError ? error.message : new ScanError('photo').message);
+      return;
+    }
+    if (signal.aborted) return;
+    const warnings = isFromDisk ? photoWarnings(facts) : [], go = () => onReady({ photo, focal35: usableFocal(facts.focal35), warnings });
+    if (!warnings.length) { go(); return; }
+    const src = URL.createObjectURL(file);
+    show(checkPhotoScreen({ src, warnings, onUse: go, onOther: () => onBack() })).addEventListener('abort', () => URL.revokeObjectURL(src), { once: true });
+  }
+
   // ---- SPINE ----
   /**
    * Photo of the spine of a stored volume. `onBack()`: the owner changed their mind, `onQueued(label)`: the photo is in the queue.
@@ -128,7 +153,7 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
 
     const photoScreen = (why = note) => {
       const screen = spinePhotoScreen({
-        series, volume, current, onFile: open, onBack,
+        series, volume, current, desk: isComputer(), onFile: file => open(file, false), onDisk: file => open(file, true), onBack,
         note: why ?? (isQueued ? { text: 'To zdjęcie czeka w kolejce na wysłanie.' } : null),
         removeText: isQueued ? `Usunąć z kolejki niewysłane zdjęcie? ${inDatabase ? 'Wróci poprzednie, które jest w bazie.' : 'Tom zostanie bez zdjęcia.'}`
           : 'Usunąć zdjęcie tego tomu? Zostanie kolorowy grzbiet.',
@@ -156,27 +181,24 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
       }
     }
 
-    async function open(file) {
-      const opening = show(waitScreen({ text: 'Otwieram zdjęcie…', onBack: photoScreen }));
-      try {
-        const photo = await openPhoto(file);
-        if (!opening.aborted) placeCorners(photo, startCorners(photo.width, photo.height, { spineMm: volume.spineMm, heightMm: volume.heightMm ?? series.heightMm }));
-      } catch (error) {
-        if (!opening.aborted) photoScreen({ text: error instanceof ScanError ? error.message : new ScanError('photo').message, isError: true });
-      }
-    }
+    const open = (file, isFromDisk) => openFile({
+      file, isFromDisk, onBack: text => photoScreen(text ? { text, isError: true } : null),
+      onReady: ({ photo, ...about }) => placeCorners(photo, startCorners(photo.width, photo.height, { spineMm: volume.spineMm, heightMm: volume.heightMm ?? series.heightMm }), about),
+    });
 
-    function placeCorners(photo, corners) {
+    /** `about`: { focal35, warnings } of the file. */
+    function placeCorners(photo, corners, about) {
+      const planOf = placed => planSpine(placed, photo.width, photo.height, about.focal35);
       const screen = cornersScreen({
-        series, volume, photo, corners, onBack: () => photoScreen(null),
-        check: placed => planSpine(placed, photo.width, photo.height).error ?? null,
-        onTurn: placed => placeCorners(turnPhoto(photo), turnCorners(placed, photo.height)),
+        series, volume, photo, corners, desk: hasDeskLayout(), onBack: () => photoScreen(null),
+        check: placed => planOf(placed).error ?? null,
+        onTurn: placed => placeCorners(turnPhoto(photo), turnCorners(placed, photo.height), about),
         onNext: async placed => {
-          const plan = planSpine(placed, photo.width, photo.height);
+          const plan = planOf(placed);
           if (plan.error) return;
           try {
             const blob = await toWebp(straighten(photo, placed, plan.width, plan.height), MAX_BYTES);
-            if (!shown.aborted) compare(blob, plan, () => placeCorners(photo, placed));
+            if (!shown.aborted) compare(blob, plan, about, () => placeCorners(photo, placed, about));
           } catch (error) {
             console.error(error);
             if (!shown.aborted) screen.setMessage(error instanceof ScanError ? error.message : 'Nie udało się wyciąć grzbietu. Zrób nowe zdjęcie.');
@@ -186,11 +208,11 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
       const shown = show(screen.element);
     }
 
-    function compare(blob, plan, onFix) {
-      const after = URL.createObjectURL(blob);
+    function compare(blob, plan, { focal35, warnings }, onFix) {
+      const after = URL.createObjectURL(blob), isMeasured = !warnings.length;
       const screen = compareScreen({
-        series, volume, before: current, after, ratio: plan.ratio, bytes: blob.size, onFix, onQueue: queueIt,
-        planned: isTrial ? { tom: label, id: volumeId, spineUrl: '(nada serwer)', spineRatio: plan.ratio, spineRatioFrom: 'single', obraz: `${plan.width} × ${plan.height} px` } : null,
+        series, volume, before: current, after, ratio: plan.ratio, bytes: blob.size, isMeasured, onFix, onQueue: queueIt,
+        planned: isTrial ? { tom: label, id: volumeId, spineUrl: '(nada serwer)', ...(isMeasured ? { spineRatio: plan.ratio, spineRatioFrom: 'single' } : { spineRatio: '(nie zapiszę)' }), ogniskowa: focal35 ? `${focal35} mm, ze zdjęcia` : '26 mm, założona', obraz: `${plan.width} × ${plan.height} px` } : null,
       });
       const shown = show(screen.element);
       shown.addEventListener('abort', () => URL.revokeObjectURL(after), { once: true });
@@ -198,7 +220,7 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
       async function queueIt() {
         screen.setBusy(true);
         try {
-          await enqueue({ id: crypto.randomUUID(), kind: KIND, volumeId, label, blob, ratio: plan.ratio, previousUrl: inDatabase, addedAt: Date.now() });
+          await enqueue({ id: crypto.randomUUID(), kind: KIND, volumeId, label, blob, ratio: isMeasured ? plan.ratio : null, previousUrl: inDatabase, addedAt: Date.now() });
         } catch (error) {
           console.error(error);
           screen.setBusy(false);
@@ -222,6 +244,7 @@ export function createImageFlow({ api, show, withTimeout, isTrial, counter }) {
 
   return {
     takeSpine,
+    openFile,
     panel,
     enqueue,
     /** IDs of volumes whose photo is on this device, but not in the database yet. */

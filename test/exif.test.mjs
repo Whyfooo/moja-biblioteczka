@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { photoWarnings, readPhotoFacts } from '../js/exif.js';
+import { factsOfFile, photoWarnings, readPhotoFacts } from '../js/exif.js';
 
 /** Header of an invented JPEG. `main` and `exif` are [tag, type, value], `size` is [width, height] of the picture or null. */
 function jpeg({ main = [], exif = [], size = [4000, 3000], little = true, before = [] } = {}) {
@@ -46,6 +46,14 @@ test('readPhotoFacts: other formats, cut and damaged files give nulls, never an 
   const noExif = readPhotoFacts(new Uint8Array([0xff, 0xd8, 0xff, 0xc2, 0, 8, 8, 0x04, 0xb0, 0x06, 0x40, 3]).buffer);
   assert.deepEqual([noExif.width, noExif.height, noExif.focal], [1600, 1200, null], 'a progressive JPEG without EXIF');
   assert.equal(readPhotoFacts(jpeg({ exif: [[0xa405, 3, 0], [0x920a, 5, [0, 0]]] })).focal, null, '0 means unknown');
+});
+
+test('factsOfFile: reads only the beginning of a big file', async () => {
+  const file = new Blob([jpeg({ exif: CAMERA }), new Uint8Array(3 * 1024 * 1024)]), sizes = [];
+  const slice = file.slice.bind(file); file.slice = (from, to) => { sizes.push(to - from); return slice(from, to); };
+  assert.equal((await factsOfFile(file)).focal35, 26);
+  assert.deepEqual(sizes, [1024 * 1024]);
+  assert.equal((await factsOfFile(new Blob([]))).focal35, null);
 });
 
 test('photoWarnings: originals pass, also turned ones and those with a size rounded by the maker', () => {

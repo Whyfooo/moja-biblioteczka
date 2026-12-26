@@ -33,4 +33,6 @@ test('planSpine: size of the picture and messages', () => {
   assert.match(planSpine(box(30, 3000), 3000, 4000).error, /za wąski/);
   const tilted = box(400, 3000); tilted[0].x += 100; tilted[1].x -= 100;
   assert.match(planSpine(tilted, 3000, 4000).error, /pod kątem/);
+  const slightly = box(400, 3000); slightly[0].x += 20; slightly[1].x -= 20;
+  assert.notEqual(planSpine(slightly, 3000, 4000, 77).ratio, planSpine(slightly, 3000, 4000).ratio, 'the focal length is used');
 });

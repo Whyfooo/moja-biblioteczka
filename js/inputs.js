@@ -18,6 +18,10 @@ export const parseSpineMm = text => parseMm(text, 1, 99);
 /** Height or width of the book format in mm. The lower limit catches centimetres typed by mistake. */
 export const parseFormatMm = text => parseMm(text, 50, 500);
 
+export const ROW_HINT = 'liczba od 5 do 999 mm, najwyżej jedno miejsce po przecinku';
+/** Width of a whole row of volumes in mm. */
+export const parseRowMm = text => parseMm(text, 5, 999);
+
 /** Page count. */
 export function parsePages(text) {
   const value = text.trim();

@@ -128,6 +128,14 @@ test('planRow: proportions of every volume, also in a tilted photo', () => {
   }
 });
 
+test('planRow: a row photographed with another lens needs its real focal length', () => {
+  const widths = [30, 40, 30, 40], options = { x: 12, focal: 77 / 43.27, far: 900 }, corners = rowCorners(140, 180, options), lines = exactLines(widths, corners, options);
+  const off = focal35 => Math.abs(planRow(corners, lines, 3000, 4000, focal35).ratio / (180 / 140) - 1);
+  assert.ok(off(77) < 0.002, String(off(77)));
+  assert.ok(off(null) > 0.01, String(off(null)));
+  assert.equal(measureRow(corners, 3000, 4000, 77).ratio, planRow(corners, lines, 3000, 4000, 77).ratio);
+});
+
 test('planRow: proportions count only between lines placed by hand', () => {
   const widths = [10, 10, 10, 10, 10], corners = rowCorners(50, 180);
   let lines = moveLine(startLines(widths), widths, 0, 0.2);
@@ -178,14 +186,14 @@ test('rowReport: confirmed lines are counted apart, and moving them later shows 
 
 test('rowReport: what was not measured is not counted', () => {
   const widths = [10, 10, 10, 10], corners = rowCorners(40, 180);
-  const volumes = widths.map((spineMm, i) => volume(i + 1, { spineMm, ...(i === 2 && { sources: { spineMm: 'photo' } }) }));
+  const volumes = widths.map((spineMm, i) => volume(i + 1, { spineMm: i === 2 ? null : spineMm }));
   const plan = planRow(corners, exactLines(widths, corners), 3000, 4000), rounded = { id: 's', heightMm: 190, sources: { heightMm: 'bn' } };
   const blind = rowReport({ series: rounded, volumes, ...plan });
   assert.deepEqual([blind.heightMm, blind.inner, blind.whole.photoMm, blind.rows[0].photoMm], [null, { count: 0, diffMm: null }, null, null]);
   assert.deepEqual(blind.refined, { count: 0, meanMm: null, maxMm: null });
   assert.ok(blind.rows[0].ratio > 17);
   const other = rowReport({ series: rounded, volumes, seriesVolumes: [...volumes, volume(9, ruler(180))], ...plan });
-  assert.deepEqual([other.heightMm, other.inner.count, other.rows[2].diffMm, other.whole.rulerMm], [180, 1, null, null]);
+  assert.deepEqual([other.heightMm, other.inner.count, other.rows[2].diffMm, other.whole.storedMm], [180, 1, null, null]);
   const untouched = rowReport({ series: { id: 's', ...ruler(180) }, volumes, ...planRow(corners, startLines(widths), 3000, 4000) });
   assert.deepEqual([untouched.inner.count, untouched.edge.count, untouched.photoHeightMm], [0, 0, null]);
 });
@@ -200,4 +208,22 @@ test('rowReport: a height typed into the report gives millimetres, but never rep
   near(typed.whole.photoMm, 40, 0.1); near(typed.rows[1].photoMm, 25, 0.1);
   const measured = rowReport({ series: { id: 's', ...ruler(190) }, volumes, lines, ...plan, typedHeightMm: 200 });
   assert.deepEqual([measured.heightMm, measured.isTyped], [190, false]);
+});
+
+test('rowReport: every thickness from the database is compared, with its meaning', () => {
+  const widths = [10, 12, 11], corners = rowCorners(33, 180), sources = ['manual', 'estimate', 'photo'];
+  const volumes = widths.map((spineMm, i) => volume(i + 1, { spineMm, sources: { spineMm: sources[i] }, ...(i === 2 && { spineMmBasis: 'shelf' }) }));
+  const report = rowReport({ series: { id: 's', ...ruler(180) }, volumes, ...planRow(corners, exactLines(widths, corners), 3000, 4000) });
+  assert.deepEqual(report.rows.map(r => [r.storedMm, r.basis]), [[10, 'spine'], [12, 'spine'], [11, 'shelf']]);
+  assert.deepEqual([report.whole.storedMm, report.inner.count, report.edge.count], [33, 1, 2]);
+});
+
+test('rowReport: the width from a tape measure is only compared with the photo', () => {
+  const widths = [20, 20], corners = rowCorners(40, 200), volumes = widths.map((spineMm, i) => volume(i + 1, { spineMm }));
+  const report = values => rowReport({ series: { id: 's' }, volumes, ...planRow(corners, exactLines(widths, corners), 3000, 4000), ...values });
+  assert.equal(report({ typedHeightMm: 200 }).tape, null);
+  const { tape, whole, rows } = report({ typedHeightMm: 200, typedWidthMm: 38 });
+  assert.equal(tape.mm, 38); near(tape.diffMm, 2, 0.1); near(tape.percent, 2 / 38 * 100, 0.3);
+  assert.deepEqual([whole, rows], [report({ typedHeightMm: 200 }).whole, report({ typedHeightMm: 200 }).rows]);
+  assert.deepEqual(report({ typedWidthMm: 38 }).tape, { mm: 38, diffMm: null, percent: null }, 'without the height there are no millimetres');
 });

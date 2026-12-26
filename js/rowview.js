@@ -1,8 +1,8 @@
 // Screens of scan.html for the photo of a whole row. Same rules as js/scanview.js: data and callbacks in, DOM out, text only through textContent.
 // The rules about lines and volumes are in js/row.js.
 import { project, squareToQuad } from './homography.js';
-import { DESK_ZOOM, DISK_TIP, bookSpine, controls, diskLink, enlarge, fingerStep, keyStep, keysHelp, messageLine, photoInput, svg } from './imageview.js';
-import { FORMAT_HINT, parseFormatMm } from './inputs.js';
+import { DESK_ZOOM, DISK_TIP, IMAGE_ONLY, bookSpine, controls, diskLink, enlarge, fingerStep, keyStep, keysHelp, messageLine, photoInput, svg } from './imageview.js';
+import { FORMAT_HINT, ROW_HINT, parseFormatMm, parseRowMm } from './inputs.js';
 import { FLAT, MAX_ROW, confirmLine, lineEnds, moveLine, nextLine, placeInRow, rowNeighbours } from './row.js';
 import { actions, button, choice, h, screen, seriesMeta, spine } from './scanview.js';
 import { volumesWord } from './volumes.js';
@@ -284,6 +284,15 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, des
 const decimal = (value, digits) => (value === null ? '–' : value.toFixed(digits).replace('.', ','));
 const signed = value => (value === null ? '–' : Math.abs(value) < 0.05 ? '0,0' : `${value > 0 ? '+' : ''}${decimal(value, 1)}`);
 
+const BASES = { shelf: 'miejsce na półce', spine: 'po grzbiecie lub szacunek' };
+/** What the thicknesses from the database mean. When both kinds are in the row, the table marks the first one with a star. */
+function basisText(rows) {
+  const shelf = rows.filter(r => r.basis === 'shelf').length, rest = rows.length - shelf;
+  return shelf && rest ? `* ${BASES.shelf} (${shelf}\u00a0${volumesWord(shelf)}), pozostałe ${BASES.spine} (${rest}\u00a0${volumesWord(rest)})` : BASES[shelf ? 'shelf' : 'spine'];
+}
+const isMixed = rows => new Set(rows.map(r => r.basis)).size > 1;
+const focalText = focal35 => (focal35 ? `${decimal(focal35, 1).replace(',0', '')} mm, ze zdjęcia` : '26 mm, założona, bo zdjęcie jej nie podaje');
+
 const PLACES = { inner: 'środkowy', seam: 'skrajny przy styku', edge: 'skrajny' };
 const setupText = ({ variant, seamLeft, seamRight }) => [`Wariant: ${VARIANTS[variant].name.toLowerCase()}`,
   seamLeft && 'lewa krawędź to styk', seamRight && 'prawa krawędź to styk'].filter(Boolean).join(', ');
@@ -291,33 +300,47 @@ const setupText = ({ variant, seamLeft, seamRight }) => [`Wariant: ${VARIANTS[va
 /** Text of the report for the clipboard, with columns divided by tabs. */
 export function reportText(label, report) {
   return [label, setupText(report.setup), ...(report.warnings?.length ? [`uwagi do zdjęcia: ${report.warnings.map(w => w.text).join(' ')}`] : []),
-    `${report.isTyped ? 'wysokość wpisana w raporcie, nie z bazy' : 'wysokość z linijki'}: ${decimal(report.heightMm, 1)} mm`, 'tom\tmiejsce\tlinie\tspineRatio\tze zdjęcia mm\tlinijka mm\tróżnica mm',
+    `ogniskowa: ${focalText(report.focal35)}`,
+    `${report.isTyped ? 'wysokość wpisana w raporcie, nie z bazy' : 'wysokość z linijki'}: ${decimal(report.heightMm, 1)} mm`, 'tom\tmiejsce\tlinie\tspineRatio\tze zdjęcia mm\tw bazie mm\tpodstawa w bazie\tróżnica mm',
     ...report.rows.map(r => [r.volNumber, PLACES[r.place], r.isMeasured ? 'ręcznie' : 'Pasuje', decimal(r.ratio, 3),
-      decimal(r.photoMm, 2), decimal(r.rulerMm, 1), decimal(r.diffMm, 2)].join('\t')),
+      decimal(r.photoMm, 2), decimal(r.storedMm, 1), BASES[r.basis], decimal(r.diffMm, 2)].join('\t')),
     ...[['środkowe, ręcznie', report.inner], ['skrajne przy styku, ręcznie', report.seam], ['skrajne, ręcznie', report.edge], ['„Pasuje”', report.confirmed]]
       .map(([name, { count, diffMm }]) => `${name}: średnia różnica\t${decimal(diffMm, 2)}\ttomów: ${count}`),
     `przesunięcie po „Pasuje”: średnio, najwięcej\t${decimal(report.refined.meanMm, 2)}\t${decimal(report.refined.maxMm, 2)}\tlinii: ${report.refined.count}`,
-    `cały rząd: zdjęcie, linijka, różnica\t${decimal(report.whole.photoMm, 1)}\t${decimal(report.whole.rulerMm, 1)}\t${decimal(report.whole.diffMm, 2)}`,
-    `wysokość ze środkowych tomów\t${decimal(report.photoHeightMm, 1)}`].join('\n');
+    `cały rząd: zdjęcie, w bazie, różnica\t${decimal(report.whole.photoMm, 1)}\t${decimal(report.whole.storedMm, 1)}\t${decimal(report.whole.diffMm, 2)}`,
+    ...(report.tape ? [`cały rząd: zdjęcie, miarka, różnica\t${decimal(report.whole.photoMm, 1)}\t${decimal(report.tape.mm, 1)}\t${decimal(report.tape.diffMm, 2)}\t${signed(report.tape.percent)}%`] : []),
+    `wysokość z grubości w bazie, środkowe tomy\t${decimal(report.photoHeightMm, 1)}`].join('\n');
 }
 
-/** Height for this report only. `onHeight(mm)` counts everything again. */
-function heightField(report, onHeight) {
-  const input = h('input', { id: 'report-height', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'np. 209', 'aria-describedby': 'report-height-info' });
-  if (report.isTyped) input.value = decimal(report.heightMm, 1).replace(',0', '');
-  const info = h('span', { class: 'error', role: 'alert' });
-  const count = event => {
-    event.preventDefault();
-    const mm = parseFormatMm(input.value);
-    if (mm) onHeight(mm); else info.textContent = `Zła wysokość: ${FORMAT_HINT}.`;
+/**
+ * Values typed only for this report: the height, when the database has none from a ruler, and the width of the row to compare with.
+ * `onTyped({ heightMm, widthMm })` counts everything again, null = left empty.
+ */
+function typedFields(report, onTyped) {
+  const one = ({ id, label, value, placeholder, parse, hint }) => {
+    const input = h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder, 'aria-describedby': `${id}-error` });
+    if (value) input.value = decimal(value, 1).replace(',0', '');
+    const error = h('span', { id: `${id}-error`, class: 'error', role: 'alert' });
+    return {
+      element: h('div', { class: 'field' }, h('label', { for: id }, label), input, error),
+      read() { const mm = parse(input.value); error.textContent = mm === undefined ? `Zła wartość: ${hint}.` : ''; return mm; },
+    };
   };
-  return h('form', { class: 'field', on: { submit: count } },
-    h('label', { for: 'report-height' }, 'Wysokość serii z linijki (mm)'),
-    h('div', { class: 'row' }, input, h('button', { type: 'submit', class: 'btn' }, 'Policz')),
-    h('span', { id: 'report-height-info' }, h('span', { class: 'hint' }, 'Tylko do tego raportu, nie zapiszę jej w bazie.'), info));
+  const height = (report.isTyped || report.heightMm === null) && one({
+    id: 'report-height', label: 'Wysokość serii z linijki (mm)', value: report.isTyped && report.heightMm, placeholder: 'np. 209', parse: parseFormatMm, hint: FORMAT_HINT,
+  });
+  const width = one({ id: 'report-width', label: 'Szerokość rzędu z miarki (mm)', value: report.tape?.mm, placeholder: 'np. 185', parse: parseRowMm, hint: ROW_HINT });
+  const submit = event => {
+    event.preventDefault();
+    const heightMm = height ? height.read() : null, widthMm = width.read();
+    if (heightMm !== undefined && widthMm !== undefined) onTyped({ heightMm, widthMm });
+  };
+  return h('form', { class: 'typed', novalidate: true, on: { submit } }, height && height.element, width.element,
+    h('button', { type: 'submit', id: 'report-count', class: 'btn' }, 'Policz'),
+    h('p', { class: 'hint' }, `${height ? 'Obie wartości służą' : 'Szerokość służy'} tylko do tego raportu. Nie zapiszę ${height ? 'ich' : 'jej'} w bazie.`));
 }
 
-function reportTable(label, report, onHeight) {
+function reportTable(label, report, onTyped) {
   const row = (...cells) => h('tr', {}, ...cells.map((cell, i) => h(i ? 'td' : 'th', i ? {} : { scope: 'row' }, cell)));
   const summary = (name, value) => h('div', { class: 'kept' }, h('dt', {}, name), h('dd', {}, value));
   const group = ({ count, diffMm }) => (count ? `średnio ${signed(diffMm)} mm (${count} ${volumesWord(count)})` : 'brak pomiarów');
@@ -330,16 +353,18 @@ function reportTable(label, report, onHeight) {
   };
   return h('section', { class: 'report', 'aria-label': 'Pomiary ze zdjęcia' },
     h('h2', {}, 'Tryb próbny: pomiary ze zdjęcia'),
-    h('p', { class: 'note' }, `${setupText(report.setup)}.`),
-    report.warnings?.length > 0 && h('p', { class: 'note note-error' }, `Zdjęcie nie wygląda na oryginał. ${report.warnings.map(w => w.text).join(' ')}`),
-    onHeight && (report.isTyped || report.heightMm === null) && heightField(report, onHeight),
+    h('p', { class: 'note' }, `${setupText(report.setup)}. Ogniskowa: ${focalText(report.focal35)}.`),
+    report.warnings?.length > 0 && h('p', { class: 'note note-error' }, `Te pomiary są niepewne i ich nie zapiszę. ${report.warnings.map(w => w.text).join(' ')}`),
+    onTyped && typedFields(report, onTyped),
+    h('p', { class: 'note' }, `W bazie: ${basisText(report.rows)}.`),
     h('table', {},
-      h('thead', {}, h('tr', {}, ...['Tom', 'spineRatio', 'zdjęcie', 'linijka', 'różnica'].map(name => h('th', { scope: 'col' }, name)))),
+      h('thead', {}, h('tr', {}, ...['Tom', 'spineRatio', 'zdjęcie', 'w bazie', 'różnica'].map(name => h('th', { scope: 'col' }, name)))),
       h('tbody', {}, ...report.rows.map(r =>
-        row(`${r.volNumber}${r.place === 'edge' ? ' ▪' : r.place === 'seam' ? ' ▫' : ''}${r.isMeasured ? '' : ' P'}`, decimal(r.ratio, 2), decimal(r.photoMm, 1), decimal(r.rulerMm, 1), signed(r.diffMm))))),
+        row(`${r.volNumber}${r.place === 'edge' ? ' ▪' : r.place === 'seam' ? ' ▫' : ''}${r.isMeasured ? '' : ' P'}`, decimal(r.ratio, 2), decimal(r.photoMm, 1), `${isMixed(report.rows) && r.basis === 'shelf' ? '* ' : ''}${decimal(r.storedMm, 1)}`, signed(r.diffMm))))),
     h('p', { class: 'hint' }, 'Grubości w mm. ▪ skrajny tom, ▫ skrajny przy styku z następnym, P obok linii z „Pasuje” (tego spineRatio nie zapiszę).'),
+    h('p', { class: 'hint' }, `Różnica to zdjęcie minus wartość w bazie.${report.rows.some(r => r.basis === 'spine') ? ' Pomiar po grzbiecie pomija zaokrąglenie okładek, więc przy nim różnica na plus nie jest błędem zdjęcia.' : ''}`),
     report.heightMm === null
-      ? h('p', { class: 'note note-error' }, `Seria nie ma wysokości z linijki, więc nie policzę milimetrów. ${onHeight ? 'Wpisz ją wyżej.' : 'Wpisz ją w panelu i powtórz zdjęcie.'}`)
+      ? h('p', { class: 'note note-error' }, `Seria nie ma wysokości z linijki, więc nie policzę milimetrów. ${onTyped ? 'Wpisz ją wyżej.' : 'Wpisz ją w panelu i powtórz zdjęcie.'}`)
       : h('dl', { class: 'kept-list' },
         h('div', { class: 'report-group' }, 'Linie przesunięte ręcznie'),
         summary('Środkowe tomy', group(report.inner)), report.seam.count > 0 && summary('Skrajne przy styku', group(report.seam)), summary('Skrajne tomy', group(report.edge)),
@@ -348,16 +373,18 @@ function reportTable(label, report, onHeight) {
         summary('Poprawka po „Pasuje”', report.refined.count ? `średnio ${decimal(report.refined.meanMm, 1)}, do ${decimal(report.refined.maxMm, 1)} mm (linii: ${report.refined.count})` : 'nie sprawdzono'),
         h('p', { class: 'hint' }, '„Pasuje” zostawia linię tam, gdzie wskazała grubość z bazy, więc różnica jest mała z założenia. Żeby sprawdzić te linie, wróć do nich i przesuń je dokładnie na styk: poprawka pokaże ich błąd.'),
         h('div', { class: 'report-group' }, 'Całość'),
-        summary('Cały rząd', `${decimal(report.whole.photoMm, 1)} mm, linijka ${decimal(report.whole.rulerMm, 1)}`),
-        summary('Wysokość', `${decimal(report.photoHeightMm, 1)} mm, linijka ${decimal(report.heightMm, 1)}`)),
+        summary('Cały rząd', `${decimal(report.whole.photoMm, 1)} mm, w bazie ${decimal(report.whole.storedMm, 1)}`),
+        report.tape && summary('Miarka', `${decimal(report.tape.mm, 1)} mm, zdjęcie ${signed(report.tape.diffMm)} mm (${signed(report.tape.percent)}%)`),
+        summary('Wysokość z grubości w bazie', `${decimal(report.photoHeightMm, 1)} mm, linijka ${decimal(report.heightMm, 1)}`)),
     h('div', { class: 'links' }, button('Kopiuj wyniki', copy, 'btn-link'), copied));
 }
 
 /**
  * `cuts` are { src, ratio, isMeasured } in the order of `volumes`. A tap enlarges a spine, the box under it leaves it out. `report` (trial mode) comes
- * from rowReport, `recount(heightMm)` returns a new one for a height typed by the owner. `onQueue(indexes)`. Returns { element, setBusy, setMessage }.
+ * from rowReport, with `focal35` and `warnings` of the file. `recount({ heightMm, widthMm })` returns a new one for the typed values. `isOriginal`: false
+ * when the file is not an original, so only the pictures will be stored. `onQueue(indexes)`. Returns { element, setBusy, setMessage }.
  */
-export function cutsScreen({ series, volumes, cuts, report, recount, onBack, onQueue }) {
+export function cutsScreen({ series, volumes, cuts, isOriginal = true, report, recount, onBack, onQueue }) {
   const message = messageLine(), chosen = new Set(volumes.keys());
   const queue = button('', () => onQueue([...chosen].sort((a, b) => a - b)), 'btn-main');
   const render = () => { queue.textContent = `Do kolejki (${chosen.size})`; queue.disabled = !chosen.size; };
@@ -379,15 +406,16 @@ export function cutsScreen({ series, volumes, cuts, report, recount, onBack, onQ
   const measured = cuts.filter(c => c.isMeasured).length;
   render();
   const place = h('div');
-  const showReport = current => place.replaceChildren(reportTable(`${series.name}, tomy ${volumes.map(v => v.volNumber).join(', ')}`, current, recount && (mm => {
-    showReport(recount(mm));
-    place.querySelector('#report-height').focus({ preventScroll: true });
+  const showReport = current => place.replaceChildren(reportTable(`${series.name}, tomy ${volumes.map(v => v.volNumber).join(', ')}`, current, recount && (values => {
+    const { id } = document.activeElement; // the field or the button
+    showReport(recount(values));
+    place.querySelector(`#${id || 'report-count'}`)?.focus({ preventScroll: true });
   })));
   if (report) showReport(report);
   const element = screen('Sprawdź grzbiety',
     h('p', { class: 'note' }, 'Stuknij grzbiet, żeby go powiększyć. Odznacz ten, który się nie udał: zostanie na liście do zrobienia.'),
     h('div', { class: 'cuts' }, ...figures),
-    h('p', { class: 'note' }, measured === cuts.length ? 'Proporcje zapiszę dla wszystkich tomów.'
+    !isOriginal ? h('p', { class: 'note note-error' }, IMAGE_ONLY) : h('p', { class: 'note' }, measured === cuts.length ? 'Proporcje zapiszę dla wszystkich tomów.'
       : `Proporcje zapiszę dla ${measured} z ${cuts.length} tomów. Pozostałe mają obok linię, której nie przesunięto.`),
     report && place,
     actions(message, button('Popraw linie', onBack), queue));
