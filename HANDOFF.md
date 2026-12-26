@@ -1,6 +1,6 @@
 # HANDOFF: Moja Biblioteczka
 
-Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
+Stan na 26.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza repo, commit bazowy `83b5576`).
 
 ## Stan
 
@@ -22,7 +22,7 @@ Stan na 19.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c (v1.17) gotowy lokalnie, czeka na push i testy właściciela**, opis w „Etap 5c” |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c (v1.17) wypchnięty (`origin/main` = `4a6eb3b`), testy właściciela w toku**, pierwsze pomiary w „Etap 5c” |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
@@ -400,7 +400,7 @@ Decyzje techniczne:
 **Pomiary z testów 5a (19.12.2026)**, ważne dla 5d (tabela i wnioski: `docs/ETAP-5.md`, 5d, „Bramka”):
 - Maid Skater 1: linijka 181 × 11 mm, `spineRatio` ze zdjęć 15,81 i 15,75 (prawdziwa proporcja 16,45).
 - Puste Granice (Kara no Kyoukai) 3: linijka 180 × ok. 21 mm, `spineRatio` 8,40, 8,03 i 8,12 (prawdziwa ok. 8,57). W bazie było 20 mm, poprawione ręcznie na 21.
-- Zdjęcia systematycznie dają grzbiet za szeroki o ok. 0,4–1 mm (w jednym zdjęciu 1,4 mm), czyli wysokość zaniżoną o 2–6%. Prawdopodobnie rogi lądują minimalnie na zewnątrz krawędzi. Bramka 5d musi to zmierzyć; do rozważenia poprawka systematyczna albo instrukcja „na krawędzi, raczej do środka”.
+- Zdjęcia systematycznie dają grzbiet za szeroki o ok. 0,4–1 mm (w jednym zdjęciu 1,4 mm), czyli wysokość zaniżoną o 2–6%. Prawdopodobnie rogi lądują minimalnie na zewnątrz krawędzi. Bramka 5d musi to zmierzyć; do rozważenia poprawka systematyczna albo instrukcja „na krawędzi, raczej do środka”. **26.12.2026:** część tej różnicy to może nie błąd zdjęcia, tylko linijka mierząca samą płaską część grzbietu (patrz „Etap 5c”).
 - Grubości w bazie są w pełnych milimetrach i bywają błędne o 1 mm. Kontrola z progiem 1,5 mm słusznie oznaczyłaby Kara no Kyoukai 3 (próg przekraczają dwa z trzech zdjęć).
 
 **Narzędzia (lokalne):** `node tmp/atrapa/s8.mjs`, `shots5a.mjs` (podglądy do `tmp/obrazy/`).
@@ -441,7 +441,24 @@ Pierwsze wejście pobiera 325 obrazów przy rozmiarze telefonu i 482 na komputer
 
 ### Etap 5c: zdjęcie rzędu tomów (v1.17, 19.12.2026)
 
-**STOP: push i testy właściciela** (lista w `docs/ETAP-5.md`, „Testy 5c”). Workera nie trzeba wdrażać. Po pushu odczekać 15 minut. Nowych zależności nie ma.
+**Status (26.12.2026):** wypchnięty, testy właściciela w toku (lista w `docs/ETAP-5.md`, „Testy 5c”). Workera nie trzeba było wdrażać. Nowych zależności nie ma.
+
+**Wyniki testów, dane do bramki 5d** (zgłoszone przez właściciela):
+- **Pierwszy rząd w trybie próbnym:** Oregairu 7–14, leży płasko, 10 tomów (z 7.5 i 10.5), linie ręcznie. Przy starych grubościach z bazy wysokości liczone `spineMm` × `spineRatio` wychodziły 157–200 mm przy identycznych tomach.
+- **Wymiary tego rzędu:**
+
+  | Co | Wynik |
+  |---|---|
+  | wysokość serii, linijka | 209 mm |
+  | szerokość dociśniętego rzędu, miarka | **185 mm** |
+  | szerokość ze zdjęcia przy 209 mm | 186 mm (ok. +1 mm); w późniejszym podsumowaniu 187 mm |
+  | suma starych grubości z bazy | 157 mm (błąd 28 mm) |
+  | suma po poprawieniu linijką | 165 mm |
+
+- Grubości tomów 1–14 właściciel poprawił linijką.
+- **Powtórzony rząd po poprawkach:** brak danych. W poleceniu z 26.12.2026 po tym nagłówku nic nie było, do uzupełnienia przez właściciela.
+- **Linijka po grzbiecie zaniża grubość.** Mierzy tylko płaską część, a tom na półce zajmuje więcej, bo okładki zaokrąglają się do tyłu. Tu brakuje 185 − 165 = 20 mm na 10 tomach, czyli ok. 2 mm na tom light novel. Dotyczy tomów 1–14 i prawdopodobnie większości bazy. Dla mangi jeszcze niezmierzone.
+- **Zdjęcie rzędu mierzy miejsce na półce**, czyli to, czego potrzebują regał i planer. Propozycje, co z tym zrobić: `docs/ETAP-5.md`, 5d, „Propozycje po pierwszym rzędzie”.
 
 **Dane (nadal v2, bez migracji):** nowe opcjonalne pole tomu `spineRatioFrom`: `single` (zdjęcie jednego grzbietu) albo `row` (wycięty z rzędu). **Brak pola przy `spineRatio` znaczy `single`**, więc tomów z 5a nie trzeba zmieniać w bazie. Pole powstaje i znika razem ze `spineRatio`.
 Leży obok, a nie w `sources`, bo zapis z panelu podmienia całą mapę `sources` i stara karta mogłaby je skasować.
@@ -466,7 +483,7 @@ Decyzje techniczne:
 **„Poprawka po „Pasuje””** mówi, o ile przesunięto linie wcześniej zatwierdzone. Tylko ona mierzy dokładność zatwierdzania: linia z „Pasuje” stoi tam, gdzie wskazała grubość z bazy, więc sama różnica jest mała także przy złej linii. „Kopiuj wyniki” daje tekst do wklejenia. Milimetry wymagają wysokości z linijki przy serii albo przy dowolnym jej tomie.
 
 **Sprawdzone:** testy Node; w Firefoksie na atrapie `s11.mjs` (prawdziwy kod Workera, udawany GitHub): od listy serii do zapisu, odrzucony grzbiet, powrót do linii i rogów, jeden commit, źródło pomiaru w bazie, oba warianty, raport, tryb próbny bez zapisów, brak sieci; regresja `s1`–`s9.mjs`.
-**Niesprawdzone:** prawdziwe zdjęcie rzędu, wygoda na telefonie, prawdziwy błąd pomiaru, czas procesora Workera przy 12 plikach.
+**Niesprawdzone:** drugi rząd i manga, wariant „Prosto z regału”, dokładność „Pasuje”, prawdziwy zapis rzędu, czas procesora Workera przy 12 plikach.
 
 **Narzędzia (lokalne):** `node tmp/atrapa/s11.mjs` (cała ścieżka), `shots5c.mjs` (podglądy).
 

@@ -1,6 +1,6 @@
 # Etap 5: obrazy (grzbiety ze zdjęć, okładki)
 
-**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b (v1.16) wdrożony, przetestowany i zamknięty; wyniki w HANDOFF.md, „Etap 5b”. 5c (v1.17) gotowy, czeka na push i testy właściciela.
+**Status (19.12.2026):** 5a (v1.15) wdrożony, przetestowany i zamknięty; wyniki prawdziwego zapisu w HANDOFF.md, „Etap 5a”. Wyniki pomiarów są w 5d, przy „Bramce”. 5b (v1.16) wdrożony, przetestowany i zamknięty; wyniki w HANDOFF.md, „Etap 5b”. 5c (v1.17) wypchnięty, testy właściciela w toku (stan na 26.12.2026); pierwszy rząd i propozycje do decyzji są w 5d.
 
 ## Kontekst
 
@@ -271,6 +271,62 @@ Zakresy dotyczą błędu ustawienia rogów 0,15–0,45 mm. Pomyłki o 1 mm zdję
   - **Czy „Pasuje” może dawać `spineRatio`?** Rozstrzyga „Poprawka po „Pasuje””, a nie różnica od linijki, która przy tych liniach jest mała z założenia. Propozycja progu: średnio do 0,2 mm i najwyżej 0,5 mm.
   - **Płasko czy z regału?** Ten sam rząd w obu wariantach, porównane średnie środkowych tomów.
 - **Grubości w bazie są w pełnych milimetrach i bywają błędne o 1 mm.** Kontrola z progiem 1,5 mm słusznie oznaczyłaby Kara no Kyoukai 3: wobec 20 mm z bazy różnice to 1,4, 2,4 i 2,2 mm, więc próg przekraczają dwa z trzech zdjęć.
+
+### Pierwszy rząd: dane do bramki (26.12.2026)
+
+Oregairu 7–14, 10 tomów light novel, leży płasko, linie ręcznie, wysokość z linijki 209 mm.
+
+| Ten sam rząd | Szerokość | Różnica od miarki |
+|---|---|---|
+| **miarka, tomy dociśnięte** | **185 mm** | |
+| zdjęcie | 186 mm, w późniejszym podsumowaniu 187 mm | +1 do +2 mm (0,5–1%) |
+| suma grubości zmierzonych linijką | 165 mm | −20 mm |
+| suma starych grubości z bazy | 157 mm | −28 mm |
+
+- **Cały rząd się zgadza.** Błąd 1–2 mm na 185 mm to ok. 0,1–0,2 mm na tom.
+- **Linijka po grzbiecie mierzy co innego niż zdjęcie:** tylko płaską część, bez zaokrąglenia okładek. Tu ok. 2 mm mniej na tom.
+- **Błąd pojedynczego tomu jest nadal nieznany**, bo nie ma go z czym porównać: linijka nie jest tu wzorcem. Pokaże go ten sam rząd sfotografowany dwa razy (jak bardzo zmieniają się grubości tych samych tomów) albo suwmiarka na 2–3 tomach.
+- **Brakuje:** wyników powtórzonego rzędu, rzędu mangi z miarką i wariantu „Prosto z regału”. Bramka wymaga 3 serii, jest jedna.
+
+### Propozycje po pierwszym rzędzie (do decyzji właściciela)
+
+**1. `spineMm` = miejsce na półce.** Tyle milimetrów tom zajmuje w dociśniętym rzędzie, razem z zaokrągleniem okładek, do 0,1 mm.
+- Tego potrzebują regał i planer, i to mierzy zdjęcie rzędu.
+- Ręcznie: suwmiarka w najszerszym miejscu albo miarka na dociśniętym rzędzie. Nie linijka po grzbiecie.
+- Regał dolicza dziś 1 px odstępu na tom i ma półkę 724 zamiast ok. 750 mm. Po przejściu na nowe grubości odstęp i szerokość półki trzeba ustalić razem.
+- Pierwszy regał (262 tomy, 3424 mm) ma ok. 650 mm zapasu, czyli najwyżej 2,5 mm na tom (kopia z 19.12.2026). Zanim grubości urosną, warto naprawić B1, bo tomy spoza ostatniej półki znikają bez komunikatu.
+
+**2. Grubość z rzędu zastępuje stare pomiary linijką, ale tylko za zgodą.** O zaufaniu do `spineMm` ma decydować to, co zmierzono. Dla wysokości zostaje `manual` > `photo` > `bn`.
+
+| Zaufanie do `spineMm` | Pomiar | Może go zastąpić |
+|---|---|---|
+| 1 | ręcznie, miejsce na półce | tylko nowy pomiar ręczny |
+| 2 | zdjęcie rzędu, obie linie ręcznie | 1, nowszy rząd |
+| 3 | zdjęcie jednego grzbietu | 1, 2 |
+| 4 | linijka po grzbiecie i szacunki (cała dzisiejsza baza) | 1, 2, 3 |
+
+- Zgoda raz na rząd: po wycięciu grzbietów tabela „było / będzie” i jeden przycisk. Bez zgody zapisują się same obrazy.
+- Warunki: wysokość serii z linijki, obie linie ustawione ręcznie, sprawdzona bramka.
+- Niezmiennik „automat nie nadpisuje `manual`” zostaje dla wysokości i dla pomiarów z wiersza 1. Dla wiersza 4 zastępuje go zgoda właściciela.
+- Opcjonalne pole „szerokość rzędu miarką” byłoby najlepszą kontrolą: jeden pomiar na rząd, różnica ponad 1,5% to ostrzeżenie.
+
+**3. Stare pomiary oznacza brak nowego pola.** Nowe opcjonalne pole tomu `spineMmBasis: 'shelf'` znaczy „miejsce na półce”. **Brak pola = po grzbiecie albo szacunek.**
+
+| Opcja | Za | Przeciw |
+|---|---|---|
+| **A. Nowe pole tylko przy nowych pomiarach (rekomendacja)** | bez migracji i bez zapisu w bazie, ta sama zasada co `spineRatioFrom` | „stary” wynika z braku pola |
+| B. Nowa wartość w `sources.spineMm` | jedno miejsce na źródło | `manual` znaczyłoby co innego przy grubości i przy wysokości |
+| C. Wpisanie „po grzbiecie” do 615 tomów | wszystko wprost | zapis do całej bazy bez nowej informacji |
+
+- Pole leży obok `sources`, a nie w środku, bo zapis z panelu podmienia całą mapę.
+- W panelu zmieniona grubość dostaje pole domyślnie, z podpisem „dociśnięty tom, w najszerszym miejscu” i możliwością odznaczenia. Niezmieniona zostaje, jak była.
+- Panel pokazuje po zalogowaniu „po grzbiecie” i licznik tomów, które czekają na rząd.
+- Starych wartości nie poprawiam o stałe +2 mm. Planer może doliczać poprawkę w obliczeniach, osobno dla light novel i mangi, gdy znamy ją dla obu.
+
+**Skutki dla reszty planu 5d:**
+- **„Wysokość ze zdjęć” (suma grubości / suma 1 / `spineRatio`) nie działa na starych grubościach.** Dla tego rzędu dałaby ok. 185 zamiast 209 mm. Z grubości z rzędu też nie może korzystać, bo te same powstają z wysokości. Propozycja: wysokość tylko z linijki, a ze zdjęcia tylko wtedy, gdy rząd zmierzono miarką.
+- **Kontrola grubości (próg 1,5 mm)** ma porównywać tylko pomiary „miejsce na półce”. Przy starych oznaczyłaby prawdopodobnie większość tomów light novel.
+- **„Błąd systematyczny” z testów 5a** (grzbiet szerszy o 0,4–1 mm) może być w części różnicą definicji, a nie złymi rogami. Poprawki systematycznej nie wprowadzać przed pomiarem mangi.
 
 ## 5e: okładki
 
