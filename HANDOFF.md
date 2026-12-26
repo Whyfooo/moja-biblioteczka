@@ -22,14 +22,14 @@ Stan na 26.12.2026. Pełny audyt z numerami linii: `AUDIT.md` (lokalny, poza rep
 | Etap 4b: uzupełnianie tomów z bazy i całych serii (`docs/ETAP-4B.md`), v1.10 | **zrobione, na żywej stronie, przetestowane na telefonie 17.12.2026** (Chrome, Android). Odczyt kodów z podglądu i ze zdjęcia działa od v1.11 (test na telefonie 18.12.2026). Opis w „Etap 4b” |
 | Etap 4b, ulepszenia po testach (v1.12): pytanie przy niezgodnej serii, autor z okładki, nowości | **zrobione, wypchnięte (`origin/main` = `a3ac38b`) i przetestowane na telefonie 18.12.2026. Etap 4b zamknięty.** Wyniki w `docs/ETAP-4B.md` |
 | Etap 4c: kolejność serii przy nowościach (`docs/ETAP-4C.md`), v1.13 | **zrobione, wypchnięte i przetestowane na telefonie 18.12.2026. Etap 4c zamknięty.** Wyniki w `docs/ETAP-4C.md` |
-| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c (v1.17) wypchnięty (`origin/main` = `4a6eb3b`), testy właściciela w toku**, pierwsze pomiary w „Etap 5c”. **Rogi i linie na komputerze: ekrany gotowe, niepodpięte, STOP na ocenę podglądów** |
+| Etap 5: obrazy, grzbiety ze zdjęć i okładki (`docs/ETAP-5.md`), podetapy 5a–5e | plan zatwierdzony 19.12.2026, **5a (v1.15) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i pomiary w „Etap 5a”. **5b (v1.16) wdrożony, przetestowany i zamknięty 19.12.2026**, opis i wyniki w „Etap 5b”. **5c (v1.17) wypchnięty (`origin/main` = `4a6eb3b`), testy właściciela w toku**, pierwsze pomiary w „Etap 5c”. **Rogi i linie na komputerze (v1.18): gotowe i podpięte lokalnie, STOP przed pushem właściciela.** Plan 5d przepisany: wysokość z linijki, grubość z rzędu |
 | Etap 2, faza C: usunięcie obsługi v1 z kodu stron, v1.14 | **zrobione 18.12.2026 i wypchnięte (`origin/main` = `44e60f1`).** Opis w „Etap 2, faza C” |
 | Naprawa pozostałych błędów (B1, B3, B4 w edycji serii, B7) | do zrobienia |
 
 ## Jak uruchomić
 
 - Strona: dowolny statyczny serwer w katalogu repo albo żywa wersja na GitHub Pages. Nie ma builda. Otwarcie pliku z dysku (`file://`) nie działa.
-- Testy: `npm test` (259 testów `node:test`, nie wymagają `npm install`).
+- Testy: `npm test` (265 testów `node:test`, nie wymagają `npm install`).
 - Kopia bazy: `npm install` (raz), potem `npm run backup`. Wynik trafia do `backups/backup-RRRR-MM-DD-GGMM.json` (godzina lokalna, istniejący plik nigdy nie jest nadpisywany). Skrypt kończy się kodem 1, jeśli liczba dokumentów w pliku nie zgadza się z `count()` z serwera.
 - Osierocone tomy: `node scripts/cleanup-orphans.mjs` (domyślnie dry-run). Usuwa dopiero z `--apply`, po dzisiejszym `npm run backup`
   i zalogowaniu w terminalu. Tomy serii znanych z kopii pomija, chyba że dostanie `--include-known`.
@@ -456,9 +456,9 @@ Pierwsze wejście pobiera 325 obrazów przy rozmiarze telefonu i 482 na komputer
   | suma po poprawieniu linijką | 165 mm |
 
 - Grubości tomów 1–14 właściciel poprawił linijką.
-- **Powtórzony rząd po poprawkach:** brak danych. W poleceniu z 26.12.2026 po tym nagłówku nic nie było, do uzupełnienia przez właściciela.
+- **Powtórzony rząd po poprawkach** (te same 10 tomów, linie ręcznie, 209 mm): zdjęcie 187,3 mm, miarka 185 mm, linijka po grzbiecie 165 mm. Średnia różnica zdjęcie − linijka: środkowe 2,44 mm (8 tomów), skrajne 1,39 mm (2), od 1,21 do 3,54 mm. Wysokość ze środkowych tomów i grubości z linijki: 180,6 zamiast 209 mm. Wszystkie tomy: `docs/ETAP-5.md`, 5d, „Bramka”.
 - **Linijka po grzbiecie zaniża grubość.** Mierzy tylko płaską część, a tom na półce zajmuje więcej, bo okładki zaokrąglają się do tyłu. Tu brakuje 185 − 165 = 20 mm na 10 tomach, czyli ok. 2 mm na tom light novel. Dotyczy tomów 1–14 i prawdopodobnie większości bazy. Dla mangi jeszcze niezmierzone.
-- **Zdjęcie rzędu mierzy miejsce na półce**, czyli to, czego potrzebują regał i planer. Propozycje, co z tym zrobić: `docs/ETAP-5.md`, 5d, „Propozycje po pierwszym rzędzie”.
+- **Zdjęcie rzędu mierzy miejsce na półce**, czyli to, czego potrzebują regał i planer. **Decyzja właściciela (26.12.2026):** wysokość tylko z linijki, a rząd daje grubości (`spineMmBasis: 'shelf'`). Plan 5d jest według tego przepisany.
 
 **Dane (nadal v2, bez migracji):** nowe opcjonalne pole tomu `spineRatioFrom`: `single` (zdjęcie jednego grzbietu) albo `row` (wycięty z rzędu). **Brak pola przy `spineRatio` znaczy `single`**, więc tomów z 5a nie trzeba zmieniać w bazie. Pole powstaje i znika razem ze `spineRatio`.
 Leży obok, a nie w `sources`, bo zapis z panelu podmienia całą mapę `sources` i stara karta mogłaby je skasować.
@@ -479,29 +479,38 @@ Decyzje techniczne:
 - **Serie w kolejności z regałów**, żeby iść półka po półce.
 - **„Inna wysokość” tylko przy dwóch pomiarach linijką** różnych o ponad 2 mm. Wysokość z BN jest zaokrąglona, więc o niczym nie decyduje.
 
-**Raport w trybie próbnym** (`rowReport`): dla każdego tomu `spineRatio`, grubość ze zdjęcia, z linijki i różnica, średnie osobno dla środkowych, skrajnych i skrajnych przy styku, cały rząd, wysokość ze środkowych i wariant zdjęcia. Tomy obok linii z „Pasuje” są osobno.
+**Raport w trybie próbnym** (`rowReport`): dla każdego tomu `spineRatio`, grubość ze zdjęcia, z bazy i różnica, średnie osobno dla środkowych, skrajnych i skrajnych przy styku, cały rząd, wysokość ze środkowych i wariant zdjęcia. Tomy obok linii z „Pasuje” są osobno.
 **„Poprawka po „Pasuje””** mówi, o ile przesunięto linie wcześniej zatwierdzone. Tylko ona mierzy dokładność zatwierdzania: linia z „Pasuje” stoi tam, gdzie wskazała grubość z bazy, więc sama różnica jest mała także przy złej linii. „Kopiuj wyniki” daje tekst do wklejenia. Milimetry wymagają wysokości z linijki przy serii albo przy dowolnym jej tomie.
 
 **Sprawdzone:** testy Node; w Firefoksie na atrapie `s11.mjs` (prawdziwy kod Workera, udawany GitHub): od listy serii do zapisu, odrzucony grzbiet, powrót do linii i rogów, jeden commit, źródło pomiaru w bazie, oba warianty, raport, tryb próbny bez zapisów, brak sieci; regresja `s1`–`s9.mjs`.
-**Niesprawdzone:** drugi rząd i manga, wariant „Prosto z regału”, dokładność „Pasuje”, prawdziwy zapis rzędu, czas procesora Workera przy 12 plikach.
+**Niesprawdzone:** manga, wariant „Prosto z regału”, dokładność „Pasuje”, prawdziwy zapis rzędu, czas procesora Workera przy 12 plikach.
 
 **Narzędzia (lokalne):** `node tmp/atrapa/s11.mjs` (cała ścieżka), `shots5c.mjs` (podglądy).
 
-### Rogi i linie na komputerze (26.12.2026, przed v1.18)
+### Rogi i linie na komputerze (v1.18, 26.12.2026)
 
-**STOP: ocena podglądów `tmp/obrazy/pc-*.png`** i trzy pytania z `docs/ETAP-5.md`, „5c na komputerze”. Ekrany i logika są gotowe i przetestowane na atrapie, ale **niepodpięte**: `js/imageflow.js`, `js/rowflow.js` i `scan.html` (poza CSS) jeszcze ich nie używają.
-Bez podpięcia, czyli zaraz po pushu, działają tylko: strzałki o 1 piksel zdjęcia (Shift: 10, było 2 i 20), Tab między liniami i przeciąganie myszą 1:1.
+**Status:** gotowe lokalnie, **STOP przed pushem właściciela**. Po pushu 15 minut przerwy, bo `js/imageflow.js` potrzebuje nowych eksportów z `js/imageview.js`. Workera nie trzeba wdrażać. Format danych bez zmian, nowych zależności nie ma.
 
-- **`js/exif.js`** (czyste): odczyt nagłówka JPEG i `photoWarnings`. Lokalizacji nie czyta.
-- **`desk: true`** w `cornersScreen` i `linesScreen` daje układ na komputer; `onDisk` w ekranach zdjęcia daje wczytanie z pliku; `checkPhotoScreen` to ostrzeżenie; `recount` w `cutsScreen` to pole wysokości w raporcie.
-- **Dziś program nie czyta ogniskowej ze zdjęcia**, tylko zakłada 26 mm (`FOCAL` w `js/homography.js`). Brak tych danych świadczy więc na razie tylko o tym, że plik nie jest oryginałem.
+Decyzje właściciela (26.12.2026): układ zatwierdzony; prawdziwa ogniskowa ze zdjęcia, 26 mm tylko bez niej; zdjęcie użyte mimo ostrzeżenia zapisuje sam obraz; w raporcie „w bazie” z podstawą pomiaru i pole na miarkę.
 
-**Do podpięcia po zgodzie:** `desk` z `matchMedia('(min-width: 60rem) and (pointer: fine)')`; plik z dysku → `readPhotoFacts` → ostrzeżenie → rogi; `recount` z `typedHeightMm`, pamiętana przy powrocie do linii; ostrzeżenia w raporcie (`report.warnings`); wersja 1.18, regresja `s1`–`s11.mjs` i nowy scenariusz całej ścieżki.
+- **Komputer** (`js/device.js`, `pointer: fine`): jedyny przycisk wczytuje plik. Układ ze zdjęciem i dużą lupą od szerokości okna 60rem; w węższym oknie układ jak na telefonie. **Telefon:** aparat jak dotąd, plik pod linkiem „Wczytaj zdjęcie z pliku”.
+- **Plik z dysku lub galerii** przechodzi przez `photoWarnings` (`js/exif.js`). Przy ostrzeżeniu „Wybierz inne” albo „Użyj mimo to”, wtedy `ratio: null` w kolejce. Dotychczasowy `spineRatio` tomu też znika, bo należał do starego obrazu. Zdjęć z aparatu nie sprawdzam.
+- **Ogniskowa:** `openFile` w `js/imageflow.js` czyta ją raz i przekazuje do `measure`. Wartości spoza 10–300 mm są pomijane. Dotyczy też zdjęć z aparatu telefonu, więc przy pochyleniu proporcje mogą się minimalnie różnić od v1.17 (ok. 0,1–0,6% między 24 a 28 mm).
+- **Raport:** „w bazie” pokazuje każdą zapisaną grubość, także szacunek (wcześniej tylko `manual`). Podstawa z `spineMmBasis`; to pole zapisze dopiero 5d. Wpisana wysokość i miarka zostają w pamięci do zamknięcia strony, osobno dla serii i dla zestawu tomów.
+- **Pasek trybu próbnego** wypychał układ poza okno o 33 px. Wysokości liczą się teraz z `--window` w `scan.html`.
 
-**Sprawdzone:** testy Node; w Firefoksie na atrapie `shotspc.mjs` (układ przy 1920 × 1080, 1440 × 900, 1280 × 720 i 1024 × 700, klawisze, mysz, raport, XSS) i regresja `s1`–`s9`, `s11`, `shots5a`, `shots5c`. `s10` pominięty, bo dotyczy tylko `index.html`, który się nie zmienił.
-**Niesprawdzone:** prawdziwe zdjęcia z telefonu (EXIF tylko zmyślony), zwykłe okno przeglądarki: Tab między uchwytami rogów i przejście z linii do przycisków. Firefox bez okna źle przenosi fokus nawet na pustej stronie.
+**Sprawdzone:** testy Node; w Firefoksie na atrapie `s12.mjs` (cała ścieżka na komputerze i telefonie: oryginał, kopia bez EXIF, jeden grzbiet i rząd, zapis w bazie, tryb próbny bez zapisów, 1440 × 900, 1280 × 720, 1024 × 700, wąskie okno), `shotspc.mjs` (klawisze, mysz, raport, XSS) i regresja `s1`–`s11`, `shots5a`, `shots5c`.
+**Niesprawdzone:** prawdziwe zdjęcia z telefonu (EXIF tylko zmyślony, także czy telefon wpisuje ogniskową przy zoomie), zwykłe okno przeglądarki: Tab między uchwytami rogów i przejście z linii do przycisków. Firefox bez okna źle przenosi fokus nawet na pustej stronie.
 
-**Narzędzia (lokalne):** `node tmp/atrapa/shotspc.mjs shots|sizes|keys` (części można puszczać równolegle z różnymi `PORT` i `BIDI_PORT`), `node tmp/round-spines.mjs <kopia>` (serie z podejrzanie równą grubością), `node tmp/focal-sim.mjs` (wpływ ogniskowej i przycięcia).
+**Do sprawdzenia ręcznie po pushu:**
+1. Oryginał zdjęcia rzędu przeniesiony kablem lub dyskiem na komputer, `scan.html?proba=1`: nie powinno być ostrzeżenia, a raport ma podać ogniskową ze zdjęcia.
+2. To samo zdjęcie wysłane komunikatorem: ma być ostrzeżenie, a po „Użyj mimo to” informacja, że proporcji nie zapiszę.
+3. Mysz, strzałki, Shift i Tab w zwykłym oknie, na rogach i liniach.
+4. Raport: wysokość 209, miarka 185, „Kopiuj wyniki”.
+5. Telefon: zdjęcie z aparatu jak dotąd i jedno z galerii.
+6. Pomiary do bramki 5d: rząd mangi płasko, z regału i powtórzony, z miarką.
+
+**Narzędzia (lokalne):** `node tmp/atrapa/s12.mjs` (telefon) i z `DESK=1` (komputer; `PART=spine|row|trial` dzieli na części), `shotspc.mjs shots|sizes|keys`. Części można puszczać równolegle z różnymi `PORT` i `BIDI_PORT`. `node tmp/round-spines.mjs <kopia>`: serie z podejrzanie równą grubością. `node tmp/focal-sim.mjs`: wpływ ogniskowej i przycięcia.
 
 ## Propozycje
 
@@ -648,4 +657,6 @@ Bez podpięcia, czyli zaraz po pushu, działają tylko: strzałki o 1 piksel zdj
 | `9017885` | 26.12.2026 | Pierwszy rząd z testów 5c, propozycje do 5d |
 | `6242850` | 26.12.2026 | Rozpoznawanie zdjęcia, które nie jest oryginałem (`js/exif.js`), wpisana wysokość w raporcie, niepodpięte |
 | `f5165f0` | 26.12.2026 | Ekrany rogów i linii na komputer, wczytanie z pliku, niepodpięte |
-| (ten commit) | 26.12.2026 | Dokumenty: ekrany na komputer czekają na ocenę |
+| `83cf4c6` | 26.12.2026 | Dokumenty: ekrany na komputer czekają na ocenę |
+| `6b2ce44` | 26.12.2026 | Rogi i linie na komputerze podpięte, prawdziwa ogniskowa, raport „w bazie” i miarka, v1.18 |
+| (ten commit) | 26.12.2026 | Dokumenty v1.18, dane powtórzonego rzędu, plan 5d od nowa |

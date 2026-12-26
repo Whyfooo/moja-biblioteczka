@@ -37,10 +37,11 @@ Stan na 26.12.2026. Numery linii z `AUDIT.md` (lokalny plik poza repo) dotyczą 
 | `js/barcode.js` | Kody kreskowe z podglądu: `BarcodeDetector` i filtr odczytów. Po 5 błędach z rzędu zgłasza `onBroken` i próbuje dalej, co sekundę. |
 | `js/codearea.js` | Gdzie szukać kodu: wycinek wokół ramki w podglądzie, wycinki zdjęcia (`searchParts`, dwa zgodne odczyty, limit 3 s) i decyzja, czy zdjęcie musi jeszcze przeczytać Mistral. |
 | `js/previewdiag.js` | Diagnostyka odczytu kodów. Ładowana dynamicznie i tylko w trybie próbnym (`?proba=1`). |
-| `js/homography.js`, `js/spine.js` | Czyste: geometria prostokąta na zdjęciu (proporcje, przechył); rogi startowe i sprawdzenie grzbietu (`planSpine`). |
+| `js/homography.js`, `js/spine.js` | Czyste: geometria prostokąta na zdjęciu (proporcje, przechył), z ogniskową ze zdjęcia albo 26 mm; rogi startowe i sprawdzenie grzbietu (`planSpine`). |
 | `js/row.js` | Czyste: zdjęcie rzędu. Wybór tomów, linie podziału, cięcie (`planRow`), raport pomiarów trybu próbnego (`rowReport`). |
 | `js/rowview.js`, `js/rowflow.js`, `js/rowdata.js` | Zdjęcie rzędu: ekrany, przebieg od serii do kolejki, odczyt wszystkich tomów. Ładowane dynamicznie ze `scan.html`. |
-| `js/exif.js` | Czyste: czy plik z dysku jest oryginałem z aparatu (`readPhotoFacts`, `photoWarnings`). Jeszcze niepodpięte. |
+| `js/exif.js` | Czyste: czy plik z dysku jest oryginałem z aparatu (`photoWarnings`) i jaką miało ogniskową (`factsOfFile`). Lokalizacji nie czyta. |
+| `js/device.js` | Czy to komputer (`pointer: fine`) i czy okno mieści układ z dużą lupą. |
 | `js/warp.js` | Canvas: otwarcie zdjęcia w pełnym rozmiarze, obrót, prostowanie, zapis WebP. |
 | `js/imageurl.js` | Czyste: jedyne miejsce, które uznaje adres z repo obrazów (`safeSpineUrl`, `ownImageUrl`) i tworzy adres zapasowy. |
 | `js/queueflow.js` | Czyste: reguły kolejki zdjęć, decyzja o zapisie do tomu (`planImage`), teksty błędów wysyłki. |
@@ -184,6 +185,7 @@ Niezmienniki obrazów:
 - Najpierw commit, potem baza. Odwrotnie w bazie byłby adres pliku, którego nie ma.
 - `spineUrl` trafia na stronę tylko przez `safeSpineUrl`. Adres zapasowy (`raw.githubusercontent.com`) nigdy nie trafia do bazy.
 - `spineRatio` z rzędu zapisuje się tylko dla tomu, którego obie linie właściciel przesunął (albo to krawędź rzędu). Linia nieruszona lub zatwierdzona pochodzi z `spineMm`, więc potwierdzałaby sama siebie.
+- Zdjęcie z pliku, które nie wygląda na oryginał, nigdy nie daje `spineRatio` (`ratio: null` w kolejce), nawet gdy właściciel użyje go mimo ostrzeżenia. Każde nowe wejście zdjęcia ma iść przez `images.openFile`, które sprawdza plik i czyta ogniskową.
 - Tomy z jednego zdjęcia mają wspólne `rowId` i idą w jednej paczce. `MAX_ROW` nie może przekroczyć `BATCH_FILES` (pilnuje tego test).
 - Wpis w kolejce ma własne `id`. Nowsze zdjęcie tego samego tomu to inny wpis, także gdy starsze jest właśnie wysyłane.
 - Usuwanie z kolejki czeka na koniec wysyłki (`inTurn`), a dwie karty nie wysyłają naraz (Web Locks).
@@ -252,6 +254,7 @@ W v1 grubość grzbietu to `width`, nie ma `schemaVersion` ani pozostałych nowy
 | `spineUrl` | string | opcjonalne: pełny adres zdjęcia grzbietu w repo obrazów. Brak pola = kolorowy grzbiet |
 | `spineRatio` | number | opcjonalne: zmierzona wysokość / szerokość grzbietu. Usuwane razem ze `spineUrl`. Może go nie być przy zdjęciu z rzędu, gdy linii nie ustawiono ręcznie |
 | `spineRatioFrom` | `single` / `row` | opcjonalne: z jakiego zdjęcia jest `spineRatio`. **Brak = `single`.** Powstaje i znika razem z nim |
+| `spineMmBasis` | `shelf` | opcjonalne, planowane w 5d: `spineMm` to miejsce na półce. **Brak = pomiar po grzbiecie albo szacunek.** v1.18 tylko czyta je w raporcie, nic go jeszcze nie zapisuje |
 
 `sources` mówi, skąd są `spineMm`, `heightMm`, `widthMm` i `pages`: `manual` (pomiar), `bn` (wysokość w pełnych cm,
 prawdopodobnie w górę), `openlibrary`, `estimate` (szacunek). Wartość `null` nie ma wpisu. Zapis ręczny przechodzi przez `withManualSources`.
