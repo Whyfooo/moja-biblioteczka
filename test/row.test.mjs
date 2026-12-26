@@ -189,3 +189,15 @@ test('rowReport: what was not measured is not counted', () => {
   const untouched = rowReport({ series: { id: 's', ...ruler(180) }, volumes, ...planRow(corners, startLines(widths), 3000, 4000) });
   assert.deepEqual([untouched.inner.count, untouched.edge.count, untouched.photoHeightMm], [0, 0, null]);
 });
+
+test('rowReport: a height typed into the report gives millimetres, but never replaces one from a ruler', () => {
+  const corners = rowCorners(40, 200), widths = [15, 25], volumes = widths.map((spineMm, i) => volume(i + 1, { spineMm }));
+  const lines = exactLines(widths, corners), plan = planRow(corners, lines, 3000, 4000), rounded = { id: 's', heightMm: 210, sources: { heightMm: 'bn' } };
+  const empty = rowReport({ series: rounded, volumes, lines, ...plan });
+  assert.deepEqual([empty.heightMm, empty.isTyped, empty.whole.photoMm], [null, false, null]);
+  const typed = rowReport({ series: rounded, volumes, lines, ...plan, typedHeightMm: 200 });
+  assert.deepEqual([typed.heightMm, typed.isTyped], [200, true]);
+  near(typed.whole.photoMm, 40, 0.1); near(typed.rows[1].photoMm, 25, 0.1);
+  const measured = rowReport({ series: { id: 's', ...ruler(190) }, volumes, lines, ...plan, typedHeightMm: 200 });
+  assert.deepEqual([measured.heightMm, measured.isTyped], [190, false]);
+});

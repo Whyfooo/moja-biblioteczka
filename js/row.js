@@ -162,8 +162,9 @@ export const FLAT = { variant: 'flat', seamLeft: false, seamRight: false };
 
 /**
  * Compares the photo with the ruler. Nothing of it is stored. `volumes` and `spines` (planRow) go in the same order, `seriesVolumes` are all
- * volumes of the series: one of them measured with a ruler is enough to know the height. `setup`: see FLAT.
- * Returns { setup, heightMm, rows: [{ volNumber, ratio, place, isMeasured, photoMm, rulerMm, diffMm }], inner, seam, edge, confirmed, refined,
+ * volumes of the series: one of them measured with a ruler is enough to know the height. `typedHeightMm` is a height typed into the report, used only
+ * when the database has none from a ruler. `setup`: see FLAT.
+ * Returns { setup, heightMm, isTyped (the height is the typed one), rows: [{ volNumber, ratio, place, isMeasured, photoMm, rulerMm, diffMm }], inner, seam, edge, confirmed, refined,
  * whole, photoHeightMm }. What cannot be counted is null.
  * `place`: 'inner' = between two lines, 'edge' = at the outer edge of the row, 'seam' = at a side of the row that is a seam with the next volume.
  * `inner`, `seam`, `edge`: { count, diffMm }, the mean difference of volumes with both lines placed by hand. `confirmed`: the same for the others,
@@ -172,8 +173,8 @@ export const FLAT = { variant: 'flat', seamLeft: false, seamRight: false };
  * `whole`: { photoMm, rulerMm, diffMm } of the row, which needs no lines. `photoHeightMm`: the height that the inner volumes give, counted like
  * in stage 5d.
  */
-export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spines, lines = [], setup = FLAT }) {
-  const heightMm = rulerHeight(series) ?? seriesVolumes.map(rulerHeight).find(Boolean) ?? null;
+export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spines, lines = [], setup = FLAT, typedHeightMm = null }) {
+  const storedMm = rulerHeight(series) ?? seriesVolumes.map(rulerHeight).find(Boolean) ?? null, heightMm = storedMm ?? typedHeightMm;
   const placeOf = i => {
     const sides = [...(i === 0 ? [setup.seamLeft] : []), ...(i === volumes.length - 1 ? [setup.seamRight] : [])];
     return !sides.length ? 'inner' : sides.every(Boolean) ? 'seam' : 'edge';
@@ -194,7 +195,7 @@ export function rowReport({ series, volumes, seriesVolumes = volumes, ratio, spi
   const rulerMm = rows.every(r => r.rulerMm !== null) ? sum(rows.map(r => r.rulerMm)) : null, photoMm = heightMm && heightMm / ratio;
   const shifts = photoMm === null ? [] : lines.filter(l => 'fittedAt' in l).map(l => Math.abs(l.at - l.fittedAt) * photoMm);
   return {
-    setup, heightMm, rows, inner: at('inner'), seam: at('seam'), edge: at('edge'), confirmed: group(r => !r.isMeasured),
+    setup, heightMm, isTyped: storedMm === null && heightMm !== null, rows, inner: at('inner'), seam: at('seam'), edge: at('edge'), confirmed: group(r => !r.isMeasured),
     refined: { count: shifts.length, meanMm: mean(shifts), maxMm: shifts.length ? Math.max(...shifts) : null },
     whole: { photoMm, rulerMm, diffMm: photoMm !== null && rulerMm !== null ? photoMm - rulerMm : null },
     photoHeightMm: usable.length ? sum(usable.map(r => r.rulerMm)) / sum(usable.map(r => 1 / r.ratio)) : null,
