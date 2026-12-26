@@ -1,7 +1,8 @@
 // Screens of scan.html for the photo of a whole row. Same rules as js/scanview.js: data and callbacks in, DOM out, text only through textContent.
 // The rules about lines and volumes are in js/row.js.
 import { project, squareToQuad } from './homography.js';
-import { bookSpine, controls, enlarge, fingerStep, messageLine, svg } from './imageview.js';
+import { DESK_ZOOM, DISK_TIP, bookSpine, controls, diskLink, enlarge, fingerStep, keyStep, keysHelp, messageLine, photoInput, svg } from './imageview.js';
+import { FORMAT_HINT, parseFormatMm } from './inputs.js';
 import { FLAT, MAX_ROW, confirmLine, lineEnds, moveLine, nextLine, placeInRow, rowNeighbours } from './row.js';
 import { actions, button, choice, h, screen, seriesMeta, spine } from './scanview.js';
 import { volumesWord } from './volumes.js';
@@ -44,9 +45,10 @@ const LAST_TIP = 'Cały rząd ma być w kadrze. Nie przycinaj zdjęcia w galerii
 /**
  * `ready` and `single` come from rowCandidates. The first ones are chosen; a tap takes a volume out of the row or puts it in. `queue` is the place of
  * the queue panel or null. `seriesVolumes` are all volumes of the series. `picked` and `setup` (see FLAT) are what was chosen before, if anything.
- * `onFile(file, volumes, setup)`, `onSingle(volume)`. Returns { element, setBusy, setMessage }.
+ * `onFile(file, volumes, setup)`, `onSingle(volume)`. `onDisk`, like `onFile`, is given when a photo can also be read from the disk; on a computer
+ * (`desk`) this is the only way. Returns { element, setBusy, setMessage }.
  */
-export function rowPhotoScreen({ series, ready, single = [], seriesVolumes = ready, picked: before, setup = FLAT, note, queue, onFile, onSingle, onBack }) {
+export function rowPhotoScreen({ series, ready, single = [], seriesVolumes = ready, picked: before, setup = FLAT, note, queue, desk = false, onFile, onDisk, onSingle, onBack }) {
   const chosen = new Set(before ?? ready.slice(0, MAX_ROW));
   const picked = () => ready.filter(v => chosen.has(v));
   let { variant } = setup;
@@ -58,10 +60,8 @@ export function rowPhotoScreen({ series, ready, single = [], seriesVolumes = rea
     return { variant, seamLeft: isShelf && Boolean(left) && seams.left.checked, seamRight: isShelf && Boolean(right) && seams.right.checked };
   };
   const message = messageLine();
-  const file = h('input', {
-    type: 'file', accept: 'image/*', capture: 'environment', id: 'row-file', class: 'visually-hidden',
-    on: { change: event => { const [photo] = event.target.files; event.target.value = ''; if (photo) onFile(photo, picked(), setupNow()); } },
-  });
+  const file = photoInput({ id: 'row-file', isCamera: !desk, onPick: photo => (desk ? onDisk : onFile)(photo, picked(), setupNow()) });
+  const disk = onDisk && !desk ? diskLink('row-disk', photo => onDisk(photo, picked(), setupNow())) : null;
   const take = h('label', { for: 'row-file', class: 'btn btn-main' });
   const chips = ready.map(volume => h('button', {
     type: 'button', class: 'chip', on: {
@@ -78,7 +78,7 @@ export function rowPhotoScreen({ series, ready, single = [], seriesVolumes = rea
   const tabs = Object.entries(VARIANTS).map(([key, { name }]) => h('button', { type: 'button', class: 'chip', 'data-variant': key, on: { click: () => { variant = key; render(); } } }, name));
   function render() {
     for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.variant === variant);
-    tips.replaceChildren(...[...VARIANTS[variant].tips, LAST_TIP].map(text => h('li', {}, text)));
+    tips.replaceChildren(...[...VARIANTS[variant].tips, ...(desk ? ['Cały rząd ma być w kadrze.', DISK_TIP] : [LAST_TIP])].map(text => h('li', {}, text)));
     const { left, right, between } = rowNeighbours(picked(), seriesVolumes), isShelf = variant === 'shelf' && chosen.size > 1;
     const seam = (input, side, volume) => h('label', { class: 'check' }, input, `Z ${side} rząd styka się z tomem ${volume.volNumber}`);
     beside.replaceChildren(...[
@@ -89,7 +89,8 @@ export function rowPhotoScreen({ series, ready, single = [], seriesVolumes = rea
     ready.forEach((volume, i) => chips[i].setAttribute('aria-pressed', chosen.has(volume)));
     file.disabled = chosen.size < 2;
     take.classList.toggle('btn-off', file.disabled);
-    take.textContent = chosen.size < 2 ? 'Wybierz 2 tomy lub więcej' : `Zrób zdjęcie (${chosen.size}\u00a0${volumesWord(chosen.size)})`;
+    if (disk) { disk[0].disabled = file.disabled; disk[1].classList.toggle('btn-off', file.disabled); }
+    take.textContent = chosen.size < 2 ? 'Wybierz 2 tomy lub więcej' : `${desk ? 'Wczytaj' : 'Zrób'} zdjęcie (${chosen.size}\u00a0${volumesWord(chosen.size)})`;
   }
   render();
   const element = screen('Zdjęcie rzędu',
@@ -101,6 +102,7 @@ export function rowPhotoScreen({ series, ready, single = [], seriesVolumes = rea
       h('div', { class: 'chips', role: 'group', 'aria-label': 'Tomy na zdjęciu' }, ...chips)),
     ready.length > 0 && h('div', { class: 'variants', role: 'group', 'aria-label': 'Jak stoi rząd' }, ...tabs),
     ready.length > 0 && tips, ready.length > 0 && beside,
+    ready.length > 0 && disk && h('div', { class: 'links' }, ...disk),
     single.length > 0 && h('div', {},
       h('h2', {}, 'Te tomy zrób osobno'),
       h('div', { class: 'links' }, ...single.map(({ volume, reason }) => button(`Tom ${volume.volNumber}: ${REASONS[reason]}`, () => onSingle(volume), 'btn-link')))),
@@ -126,10 +128,11 @@ const LENS_PLACES = [['góra', 0.07], ['dół', 0.93]];
 
 /**
  * Lines between volumes, one after another. Dragging anywhere near the current line moves it, a tap chooses the nearest one. "Dalej" works when
- * every line was moved or confirmed. `photo` is a canvas, `lines` come from js/row.js. `onNext(lines)`, `onBack(lines)`.
+ * every line was moved or confirmed. Arrows move the current line by pixels of the photo, Tab goes to the next one and from the last one to the buttons.
+ * `desk`: the layout for a computer, with bigger magnifiers. `photo` is a canvas, `lines` come from js/row.js. `onNext(lines)`, `onBack(lines)`.
  * Returns { element, setBusy, setMessage }.
  */
-export function linesScreen({ series, volumes, photo, corners, lines: start, onNext, onBack }) {
+export function linesScreen({ series, volumes, photo, corners, lines: start, desk = false, onNext, onBack }) {
   const widths = volumes.map(v => v.spineMm), matrix = squareToQuad(corners), region = regionOf(corners, photo);
   let lines = start, current = nextLine(lines) ?? 0;
 
@@ -140,7 +143,6 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
   const stage = h('div', { class: 'stage row-stage', tabindex: '0', role: 'slider', 'aria-valuemin': '0', 'aria-valuemax': '100' }, picture, overlay);
   const diamonds = lines.map(() => h('i')), numbers = volumes.map(v => h('b', {}, String(v.volNumber)));
   const scale = h('div', { class: 'row-scale', 'aria-hidden': 'true' }, ...diamonds, ...numbers);
-  for (const element of [stage, scale]) element.style.setProperty('--ratio', region.width / region.height);
   const lenses = LENS_PLACES.map(() => h('canvas'));
   const status = h('p', { role: 'status' }), fits = button('', () => advance());
   const message = messageLine(), next = button('Dalej', () => onNext(lines), 'btn-main');
@@ -185,13 +187,19 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
   });
   stage.addEventListener('pointerup', event => { if (from) chooseNearest(event); last = from = null; });
   stage.addEventListener('pointercancel', () => { last = from = null; });
-  stage.addEventListener('keydown', event => {
-    const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (direction) shift(direction * (event.shiftKey ? 20 : 2));
-    else if (event.key === 'Enter') advance();
-    else return;
+  /** Also works before any line was touched, when the title has the focus. Buttons keep their own Enter and Tab. */
+  function onKey(event) {
+    const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key], isOnLines = event.target === stage || event.target.tagName === 'H1';
+    const following = current + (event.shiftKey ? -1 : 1);
+    if (direction) shift(direction * keyStep(event));
+    else if (event.key === 'Enter' && isOnLines) advance();
+    else if (event.key === 'Tab' && isOnLines && lines[following]) {
+      current = following;
+      draw();
+      stage.focus({ preventScroll: true });
+    } else return;
     event.preventDefault();
-  });
+  }
 
   function draw() {
     const percent = x => `${(x - region.x) / region.width * 100}%`;
@@ -209,7 +217,7 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
     const left = lines.filter(line => line.state === 'auto').length, isSet = lines[current].state !== 'auto';
     const between = `między ${volumes[current].volNumber} a ${volumes[current + 1].volNumber}`;
     status.replaceChildren(h('strong', {}, `Linia ${between}`), h('span', {}, `ustawione ${lines.length - left} z ${lines.length}`));
-    stage.setAttribute('aria-label', `Linia ${between}. Strzałki przesuwają, Enter zatwierdza.`);
+    stage.setAttribute('aria-label', `Linia ${between}. Strzałki przesuwają, Enter zatwierdza, Tab wybiera następną.`);
     stage.setAttribute('aria-valuenow', Math.round(lines[current].at * 100));
     fits.textContent = isSet ? 'Następna' : 'Pasuje';
     next.disabled = left > 0;
@@ -223,7 +231,7 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
     const width = canvas.width = Math.round(canvas.clientWidth * ratio), height = canvas.height = Math.round(canvas.clientHeight * ratio);
     const { x, y } = project(matrix, lines[current].at, along), [top, bottom] = lineEnds(corners, lines[current].at);
     const rowWidth = Math.hypot(corners[1].x - corners[0].x, corners[1].y - corners[0].y);
-    const zoom = width / (rowWidth / volumes.length * 1.7);
+    const zoom = desk ? DESK_ZOOM * ratio : width / (rowWidth / volumes.length * 1.7);
     const context = canvas.getContext('2d');
     context.setTransform(zoom, 0, 0, zoom, width / 2 - x * zoom, height / 2 - y * zoom);
     context.drawImage(photo, 0, 0);
@@ -258,13 +266,16 @@ export function linesScreen({ series, volumes, photo, corners, lines: start, onN
     draw();
   }).observe(stage);
 
-  const element = screen('Ustaw linie podziału',
-    h('p', { class: 'note' }, `${series.name}. Przesuń linię na styk dwóch tomów.`),
-    h('div', {}, stage, scale),
-    h('div', { class: 'lenses', 'aria-hidden': 'true' }, ...lenses),
-    h('div', { class: 'line-bar' }, status, fits),
-    actions(message, button('Popraw rogi', () => onBack(lines)), next));
-  element.classList.add('screen-fit');
+  const text = h('p', { class: 'note' }, `${series.name}. Przesuń linię na styk dwóch tomów.`);
+  const parts = [h('div', { class: 'lenses', 'aria-hidden': 'true' }, ...lenses), h('div', { class: 'line-bar' }, status, fits)];
+  const bar = actions(message, button('Popraw rogi', () => onBack(lines)), next);
+  const element = desk
+    ? screen('Ustaw linie podziału', h('div', { class: 'desk-photo' }, stage, scale), h('div', { class: 'desk-side' }, text, ...parts,
+      keysHelp([['←', '→'], 'przesuń linię o 1 piksel zdjęcia, z Shift o 10'], [['Tab'], 'następna linia, z Shift poprzednia'], [['Enter'], 'zatwierdź i przejdź dalej']), bar))
+    : screen('Ustaw linie podziału', text, h('div', {}, stage, scale), ...parts, bar);
+  element.classList.add(desk ? 'screen-desk' : 'screen-fit');
+  element.style.setProperty('--ratio', region.width / region.height);
+  element.addEventListener('keydown', onKey);
   draw();
   return controls(element, message);
 }
@@ -279,7 +290,8 @@ const setupText = ({ variant, seamLeft, seamRight }) => [`Wariant: ${VARIANTS[va
 
 /** Text of the report for the clipboard, with columns divided by tabs. */
 export function reportText(label, report) {
-  return [label, setupText(report.setup), `wysokość z linijki: ${decimal(report.heightMm, 1)} mm`, 'tom\tmiejsce\tlinie\tspineRatio\tze zdjęcia mm\tlinijka mm\tróżnica mm',
+  return [label, setupText(report.setup), ...(report.warnings?.length ? [`uwagi do zdjęcia: ${report.warnings.map(w => w.text).join(' ')}`] : []),
+    `${report.isTyped ? 'wysokość wpisana w raporcie, nie z bazy' : 'wysokość z linijki'}: ${decimal(report.heightMm, 1)} mm`, 'tom\tmiejsce\tlinie\tspineRatio\tze zdjęcia mm\tlinijka mm\tróżnica mm',
     ...report.rows.map(r => [r.volNumber, PLACES[r.place], r.isMeasured ? 'ręcznie' : 'Pasuje', decimal(r.ratio, 3),
       decimal(r.photoMm, 2), decimal(r.rulerMm, 1), decimal(r.diffMm, 2)].join('\t')),
     ...[['środkowe, ręcznie', report.inner], ['skrajne przy styku, ręcznie', report.seam], ['skrajne, ręcznie', report.edge], ['„Pasuje”', report.confirmed]]
@@ -289,7 +301,23 @@ export function reportText(label, report) {
     `wysokość ze środkowych tomów\t${decimal(report.photoHeightMm, 1)}`].join('\n');
 }
 
-function reportTable(label, report) {
+/** Height for this report only. `onHeight(mm)` counts everything again. */
+function heightField(report, onHeight) {
+  const input = h('input', { id: 'report-height', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'np. 209', 'aria-describedby': 'report-height-info' });
+  if (report.isTyped) input.value = decimal(report.heightMm, 1).replace(',0', '');
+  const info = h('span', { class: 'error', role: 'alert' });
+  const count = event => {
+    event.preventDefault();
+    const mm = parseFormatMm(input.value);
+    if (mm) onHeight(mm); else info.textContent = `Zła wysokość: ${FORMAT_HINT}.`;
+  };
+  return h('form', { class: 'field', on: { submit: count } },
+    h('label', { for: 'report-height' }, 'Wysokość serii z linijki (mm)'),
+    h('div', { class: 'row' }, input, h('button', { type: 'submit', class: 'btn' }, 'Policz')),
+    h('span', { id: 'report-height-info' }, h('span', { class: 'hint' }, 'Tylko do tego raportu, nie zapiszę jej w bazie.'), info));
+}
+
+function reportTable(label, report, onHeight) {
   const row = (...cells) => h('tr', {}, ...cells.map((cell, i) => h(i ? 'td' : 'th', i ? {} : { scope: 'row' }, cell)));
   const summary = (name, value) => h('div', { class: 'kept' }, h('dt', {}, name), h('dd', {}, value));
   const group = ({ count, diffMm }) => (count ? `średnio ${signed(diffMm)} mm (${count} ${volumesWord(count)})` : 'brak pomiarów');
@@ -303,13 +331,15 @@ function reportTable(label, report) {
   return h('section', { class: 'report', 'aria-label': 'Pomiary ze zdjęcia' },
     h('h2', {}, 'Tryb próbny: pomiary ze zdjęcia'),
     h('p', { class: 'note' }, `${setupText(report.setup)}.`),
+    report.warnings?.length > 0 && h('p', { class: 'note note-error' }, `Zdjęcie nie wygląda na oryginał. ${report.warnings.map(w => w.text).join(' ')}`),
+    onHeight && (report.isTyped || report.heightMm === null) && heightField(report, onHeight),
     h('table', {},
       h('thead', {}, h('tr', {}, ...['Tom', 'spineRatio', 'zdjęcie', 'linijka', 'różnica'].map(name => h('th', { scope: 'col' }, name)))),
       h('tbody', {}, ...report.rows.map(r =>
         row(`${r.volNumber}${r.place === 'edge' ? ' ▪' : r.place === 'seam' ? ' ▫' : ''}${r.isMeasured ? '' : ' P'}`, decimal(r.ratio, 2), decimal(r.photoMm, 1), decimal(r.rulerMm, 1), signed(r.diffMm))))),
     h('p', { class: 'hint' }, 'Grubości w mm. ▪ skrajny tom, ▫ skrajny przy styku z następnym, P obok linii z „Pasuje” (tego spineRatio nie zapiszę).'),
     report.heightMm === null
-      ? h('p', { class: 'note note-error' }, 'Seria nie ma wysokości z linijki, więc nie policzę milimetrów. Wpisz ją w panelu i powtórz zdjęcie.')
+      ? h('p', { class: 'note note-error' }, `Seria nie ma wysokości z linijki, więc nie policzę milimetrów. ${onHeight ? 'Wpisz ją wyżej.' : 'Wpisz ją w panelu i powtórz zdjęcie.'}`)
       : h('dl', { class: 'kept-list' },
         h('div', { class: 'report-group' }, 'Linie przesunięte ręcznie'),
         summary('Środkowe tomy', group(report.inner)), report.seam.count > 0 && summary('Skrajne przy styku', group(report.seam)), summary('Skrajne tomy', group(report.edge)),
@@ -325,9 +355,9 @@ function reportTable(label, report) {
 
 /**
  * `cuts` are { src, ratio, isMeasured } in the order of `volumes`. A tap enlarges a spine, the box under it leaves it out. `report` (trial mode) comes
- * from rowReport. `onQueue(indexes)`. Returns { element, setBusy, setMessage }.
+ * from rowReport, `recount(heightMm)` returns a new one for a height typed by the owner. `onQueue(indexes)`. Returns { element, setBusy, setMessage }.
  */
-export function cutsScreen({ series, volumes, cuts, report, onBack, onQueue }) {
+export function cutsScreen({ series, volumes, cuts, report, recount, onBack, onQueue }) {
   const message = messageLine(), chosen = new Set(volumes.keys());
   const queue = button('', () => onQueue([...chosen].sort((a, b) => a - b)), 'btn-main');
   const render = () => { queue.textContent = `Do kolejki (${chosen.size})`; queue.disabled = !chosen.size; };
@@ -348,12 +378,18 @@ export function cutsScreen({ series, volumes, cuts, report, onBack, onQueue }) {
   });
   const measured = cuts.filter(c => c.isMeasured).length;
   render();
+  const place = h('div');
+  const showReport = current => place.replaceChildren(reportTable(`${series.name}, tomy ${volumes.map(v => v.volNumber).join(', ')}`, current, recount && (mm => {
+    showReport(recount(mm));
+    place.querySelector('#report-height').focus({ preventScroll: true });
+  })));
+  if (report) showReport(report);
   const element = screen('Sprawdź grzbiety',
     h('p', { class: 'note' }, 'Stuknij grzbiet, żeby go powiększyć. Odznacz ten, który się nie udał: zostanie na liście do zrobienia.'),
     h('div', { class: 'cuts' }, ...figures),
     h('p', { class: 'note' }, measured === cuts.length ? 'Proporcje zapiszę dla wszystkich tomów.'
       : `Proporcje zapiszę dla ${measured} z ${cuts.length} tomów. Pozostałe mają obok linię, której nie przesunięto.`),
-    report && reportTable(`${series.name}, tomy ${volumes.map(v => v.volNumber).join(', ')}`, report),
+    report && place,
     actions(message, button('Popraw linie', onBack), queue));
   return controls(element, message);
 }
